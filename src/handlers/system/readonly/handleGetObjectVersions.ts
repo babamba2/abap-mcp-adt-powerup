@@ -14,7 +14,7 @@ export const TOOL_DEFINITION = {
   name: 'GetObjectVersions',
   available_in: ['onprem', 'legacy'] as const,
   description:
-    '[read-only] List the source versions of an ABAP object (SE38 / SE80 "Versions"): version number, date, author, transport request, and the content_uri that GetObjectVersionSource reads. Programs, includes, classes (one part at a time), interfaces, function modules. Uses the ADT revision feed; on a system without it, falls back to the version directory VRSD (list only, no content_uri).',
+    '[read-only] List the source versions of an ABAP object (SE38 / SE80 "Versions"): version number, date, author, transport request, and the content_uri that GetObjectVersionSource reads. Programs, includes, classes (one part at a time), interfaces, function modules, and CDS / RAP sources (DDLS, DDLX, BDEF, DCLS, SRVD). Uses the ADT revision feed; on a system without it, falls back to the version directory VRSD (list only, no content_uri).',
   inputSchema: {
     type: 'object',
     properties: {

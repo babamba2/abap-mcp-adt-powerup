@@ -6,7 +6,7 @@ const objectVersions_1 = require("../../../lib/objectVersions");
 exports.TOOL_DEFINITION = {
     name: 'GetObjectVersions',
     available_in: ['onprem', 'legacy'],
-    description: '[read-only] List the source versions of an ABAP object (SE38 / SE80 "Versions"): version number, date, author, transport request, and the content_uri that GetObjectVersionSource reads. Programs, includes, classes (one part at a time), interfaces, function modules. Uses the ADT revision feed; on a system without it, falls back to the version directory VRSD (list only, no content_uri).',
+    description: '[read-only] List the source versions of an ABAP object (SE38 / SE80 "Versions"): version number, date, author, transport request, and the content_uri that GetObjectVersionSource reads. Programs, includes, classes (one part at a time), interfaces, function modules, and CDS / RAP sources (DDLS, DDLX, BDEF, DCLS, SRVD). Uses the ADT revision feed; on a system without it, falls back to the version directory VRSD (list only, no content_uri).',
     inputSchema: {
         type: 'object',
         properties: {
@@ -71,7 +71,8 @@ async function handleGetObjectVersions(context, args) {
                 versions.length === 0
                     ? 'No ADT version feed was found and VRSD has no versions under this name: check the object name and type (a misspelt name looks the same as a system without the feed).'
                     : 'This system has no ADT version feed for the object: the list comes from VRSD and has no content_uri, so GetObjectVersionSource cannot read these versions here.';
-            if (versions.length > 0 && (0, objectVersions_1.normaliseType)(target.object_type) === 'CLAS/OC')
+            if (versions.length > 0 &&
+                (0, objectVersions_1.normaliseType)(target.object_type) === 'CLAS/OC')
                 note +=
                     ' For a class, VRSD lists the class definition (CLSD) versions whatever class_include says; method versions are separate (METH).';
         }

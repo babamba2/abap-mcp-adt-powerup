@@ -207,6 +207,42 @@ describe('object versions — library', () => {
     );
   });
 
+  it('versions CDS / RAP sources (DDLS, DDLX, BDEF, DCLS, SRVD) through their source feed and VRSD type', () => {
+    expect(versionsUri({ object_type: 'DDLS', object_name: 'ZR_X' })).toBe(
+      '/sap/bc/adt/ddic/ddl/sources/zr_x/source/main/versions',
+    );
+    expect(versionsUri({ object_type: 'DDLX/EX', object_name: 'ZC_X' })).toBe(
+      '/sap/bc/adt/ddic/ddlx/sources/zc_x/source/main/versions',
+    );
+    expect(versionsUri({ object_type: 'BDEF', object_name: 'ZR_X' })).toMatch(
+      /\/ddic\/bdef\/sources\/zr_x\/source\/main\/versions$/,
+    );
+    expect(versionsUri({ object_type: 'DCLS', object_name: 'ZR_X' })).toMatch(
+      /\/acm\/dcl\/sources\/zr_x\/source\/main\/versions$/,
+    );
+    expect(versionsUri({ object_type: 'SRVD', object_name: 'ZS_X' })).toMatch(
+      /\/ddic\/srvd\/sources\/zs_x\/source\/main\/versions$/,
+    );
+    expect(() =>
+      versionsUri({ object_type: 'SRVB', object_name: 'ZB_X' }),
+    ).toThrow(/no source versions/);
+    for (const t of ['DDLS', 'DDLX', 'BDEF', 'DCLS', 'SRVD'])
+      expect(vrsdKey({ object_type: t, object_name: 'zr_x' })).toEqual({
+        objtype: t,
+        objname: 'ZR_X',
+      });
+    expect(
+      isVersionContentUri(
+        '/sap/bc/adt/ddic/ddl/sources/zr_x/source/main/versions/20260326203700/00001/content',
+      ),
+    ).toBe(true);
+    expect(
+      isVersionContentUri(
+        '/sap/bc/adt/ddic/ddl/sources/../programs/source/main/versions/1/1/content',
+      ),
+    ).toBe(false);
+  });
+
   it('maps objects to their VRSD keys', () => {
     expect(vrsdKey({ object_type: 'PROG', object_name: 'zsdr0001' })).toEqual({
       objtype: 'REPS',

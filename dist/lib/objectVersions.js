@@ -33,7 +33,21 @@ exports.VERSIONED_TYPES = [
     'CLAS/OC',
     'INTF/OI',
     'FUGR/FF',
+    // CDS / RAP sources: ADT keeps the same <source>/source/main/versions feed, VRSD rows under the 4-letter type
+    'DDLS/DF',
+    'DDLX/EX',
+    'BDEF/BDO',
+    'DCLS/DL',
+    'SRVD/SRV',
 ];
+/** VRSD object type of the CDS / RAP source types (same as their R3TR type). */
+const SOURCE_DIR_TYPES = {
+    'DDLS/DF': 'DDLS',
+    'DDLX/EX': 'DDLX',
+    'BDEF/BDO': 'BDEF',
+    'DCLS/DL': 'DCLS',
+    'SRVD/SRV': 'SRVD',
+};
 /** Class source parts that ADT versions one by one. */
 exports.CLASS_INCLUDES = [
     'main',
@@ -56,6 +70,11 @@ function normaliseType(t) {
         INTF: 'INTF/OI',
         FUNC: 'FUGR/FF',
         FM: 'FUGR/FF',
+        DDLS: 'DDLS/DF',
+        DDLX: 'DDLX/EX',
+        BDEF: 'BDEF/BDO',
+        DCLS: 'DCLS/DL',
+        SRVD: 'SRVD/SRV',
     };
     return map[u] ?? u;
 }
@@ -152,6 +171,8 @@ function vrsdKey(target) {
         case 'CLAS/OC':
             return { objtype: 'CLSD', objname: name };
         default:
+            if (SOURCE_DIR_TYPES[type])
+                return { objtype: SOURCE_DIR_TYPES[type], objname: name };
             throw new Error(`no version directory key for ${target.object_type}`);
     }
 }
@@ -202,7 +223,7 @@ async function readVersionsVrsd(connection, target, maxRows = exports.VRSD_ROW_C
 // '%2f' only — so no '.', '..', '%2e', '\', '%5c' or other encoded byte gets in.
 const URI_NAME = '(?:[a-z0-9_]|%2f)+';
 const VERSION_CONTENT_URI = new RegExp('^/sap/bc/adt/' +
-    `(?:programs/programs|programs/includes|oo/classes|oo/interfaces|functions/groups/${URI_NAME}/fmodules)` +
+    `(?:programs/programs|programs/includes|oo/classes|oo/interfaces|functions/groups/${URI_NAME}/fmodules|ddic/ddl/sources|ddic/ddlx/sources|ddic/bdef/sources|acm/dcl/sources|ddic/srvd/sources)` +
     `/${URI_NAME}` +
     `/(?:source/main|includes/(?:${exports.CLASS_INCLUDES.join('|')}))` +
     '/versions/\\d{1,14}/\\d{1,5}/content$', 'i');
