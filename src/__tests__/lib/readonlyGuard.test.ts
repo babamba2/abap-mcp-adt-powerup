@@ -28,6 +28,7 @@ describe('readonlyGuard — checkToolAllowed (pure matrix)', () => {
   const runtimeExec = [
     'RuntimeRunProgramWithProfiling',
     'RuntimeRunClassWithProfiling',
+    'RunClass',
     'RuntimeCreateProfilerTraceParameters',
   ];
   const reads = [

@@ -85,6 +85,10 @@ import {
   TOOL_DEFINITION as ReloadProfile_Tool,
 } from '../../../handlers/system/readonly/handleReloadProfile';
 import {
+  handleRunClass,
+  TOOL_DEFINITION as RunClass_Tool,
+} from '../../../handlers/system/readonly/handleRunClass';
+import {
   handleRuntimeAnalyzeDump,
   TOOL_DEFINITION as RuntimeAnalyzeDump_Tool,
 } from '../../../handlers/system/readonly/handleRuntimeAnalyzeDump';
@@ -181,6 +185,10 @@ export class SystemHandlersGroup extends BaseHandlerGroup {
         toolDefinition: RuntimeRunClassWithProfiling_Tool,
         handler: (args: any) =>
           handleRuntimeRunClassWithProfiling(this.context, args),
+      },
+      {
+        toolDefinition: RunClass_Tool,
+        handler: (args: any) => handleRunClass(this.context, args),
       },
       {
         toolDefinition: RuntimeRunProgramWithProfiling_Tool,

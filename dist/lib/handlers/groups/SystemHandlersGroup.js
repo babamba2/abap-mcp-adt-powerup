@@ -27,6 +27,7 @@ const handleGetTypeInfo_1 = require("../../../handlers/system/readonly/handleGet
 const handleGetUsageSnippets_1 = require("../../../handlers/system/readonly/handleGetUsageSnippets");
 const handleGetWhereUsed_1 = require("../../../handlers/system/readonly/handleGetWhereUsed");
 const handleReloadProfile_1 = require("../../../handlers/system/readonly/handleReloadProfile");
+const handleRunClass_1 = require("../../../handlers/system/readonly/handleRunClass");
 const handleRuntimeAnalyzeDump_1 = require("../../../handlers/system/readonly/handleRuntimeAnalyzeDump");
 const handleRuntimeAnalyzeProfilerTrace_1 = require("../../../handlers/system/readonly/handleRuntimeAnalyzeProfilerTrace");
 const handleRuntimeCreateProfilerTraceParameters_1 = require("../../../handlers/system/readonly/handleRuntimeCreateProfilerTraceParameters");
@@ -82,6 +83,10 @@ class SystemHandlersGroup extends BaseHandlerGroup_js_1.BaseHandlerGroup {
             {
                 toolDefinition: handleRuntimeRunClassWithProfiling_1.TOOL_DEFINITION,
                 handler: (args) => (0, handleRuntimeRunClassWithProfiling_1.handleRuntimeRunClassWithProfiling)(this.context, args),
+            },
+            {
+                toolDefinition: handleRunClass_1.TOOL_DEFINITION,
+                handler: (args) => (0, handleRunClass_1.handleRunClass)(this.context, args),
             },
             {
                 toolDefinition: handleRuntimeRunProgramWithProfiling_1.TOOL_DEFINITION,

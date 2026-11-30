@@ -17,6 +17,7 @@
  *   RunUnitTest                                 ✓    ✓    ✗
  *   RuntimeRunProgramWithProfiling              ✓    ✗    ✗
  *   RuntimeRunClassWithProfiling                ✓    ✗    ✗
+ *   RunClass (console class run)                ✓    ✗    ✗
  *   RuntimeCreateProfilerTraceParameters        ✓    ✗    ✗
  *   RenderSmartForm / RenderAdobeForm           ✓    ✗    ✗   (run the form's code)
  *   GetStandardText                             ✓    ✗    ✗   (free text by name)
@@ -58,6 +59,8 @@ const RUNTIME_EXECUTION_TOOLS = new Set([
     'RunUnitTest',
     'RuntimeRunProgramWithProfiling',
     'RuntimeRunClassWithProfiling',
+    // Runs a console class (IF_OO_ADT_CLASSRUN) and returns its output — executes code like the runs above.
+    'RunClass',
     // Configures a server-side profiler trace. Grouped with the runs it sets up,
     // which are already blocked on QA/PRD — so no usable capability is lost.
     'RuntimeCreateProfilerTraceParameters',
