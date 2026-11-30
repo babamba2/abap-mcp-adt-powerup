@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Added
+- **`RunClass`**: runs a console class (`IF_OO_ADT_CLASSRUN`) through ADT (`/sap/bc/adt/oo/classrun/<name>`) and returns its output text (`truncated` when cut). It is a runtime-execution tool, so the tier guard blocks it on QA and PRD. ADT answers HTTP 500 when the class runs in the same stateful session that created and activated it: run it from a fresh connection. Smoke-checked on S/4HANA (packed install).
+
 ## [4.16.0] - 2026-11-25
 
 ### Added
