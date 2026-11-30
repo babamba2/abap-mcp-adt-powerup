@@ -59,6 +59,7 @@ const handleCreateInterface_1 = require("../../../handlers/interface/high/handle
 const handleDeleteInterface_1 = require("../../../handlers/interface/high/handleDeleteInterface");
 const handleGetInterface_1 = require("../../../handlers/interface/high/handleGetInterface");
 const handleUpdateInterface_1 = require("../../../handlers/interface/high/handleUpdateInterface");
+const handleUpdateMessageClass_1 = require("../../../handlers/message_class/high/handleUpdateMessageClass");
 const handleDeleteMetadataExtension_1 = require("../../../handlers/metadata_extension/high/handleDeleteMetadataExtension");
 const handleGetMetadataExtension_1 = require("../../../handlers/metadata_extension/high/handleGetMetadataExtension");
 // Import high-level handlers
@@ -399,6 +400,10 @@ class HighLevelHandlersGroup extends BaseHandlerGroup_js_1.BaseHandlerGroup {
             {
                 toolDefinition: handleUpdateInclude_1.TOOL_DEFINITION,
                 handler: withContext(handleUpdateInclude_1.handleUpdateInclude),
+            },
+            {
+                toolDefinition: handleUpdateMessageClass_1.TOOL_DEFINITION,
+                handler: withContext(handleUpdateMessageClass_1.handleUpdateMessageClass),
             },
             {
                 toolDefinition: handleDeleteInclude_1.TOOL_DEFINITION,

@@ -228,6 +228,10 @@ import {
   TOOL_DEFINITION as UpdateInterfaceHigh_Tool,
 } from '../../../handlers/interface/high/handleUpdateInterface';
 import {
+  handleUpdateMessageClass,
+  TOOL_DEFINITION as UpdateMessageClass_Tool,
+} from '../../../handlers/message_class/high/handleUpdateMessageClass';
+import {
   TOOL_DEFINITION as DeleteMetadataExtension_Tool,
   handleDeleteMetadataExtension,
 } from '../../../handlers/metadata_extension/high/handleDeleteMetadataExtension';
@@ -747,6 +751,10 @@ export class HighLevelHandlersGroup extends BaseHandlerGroup {
       {
         toolDefinition: UpdateInclude_Tool,
         handler: withContext(handleUpdateInclude),
+      },
+      {
+        toolDefinition: UpdateMessageClass_Tool,
+        handler: withContext(handleUpdateMessageClass),
       },
       {
         toolDefinition: DeleteInclude_Tool,

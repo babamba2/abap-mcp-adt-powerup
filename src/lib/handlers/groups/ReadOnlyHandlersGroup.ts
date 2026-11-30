@@ -63,6 +63,11 @@ import {
   handleReadInterface,
   TOOL_DEFINITION as ReadInterface_Tool,
 } from '../../../handlers/interface/readonly/handleReadInterface';
+// Import readonly handlers - Message class (SE91)
+import {
+  handleReadMessageClass,
+  TOOL_DEFINITION as ReadMessageClass_Tool,
+} from '../../../handlers/message_class/readonly/handleReadMessageClass';
 import {
   handleReadMetadataExtension,
   TOOL_DEFINITION as ReadMetadataExtension_Tool,
@@ -303,6 +308,10 @@ export class ReadOnlyHandlersGroup extends BaseHandlerGroup {
       {
         toolDefinition: ReadProgram_Tool,
         handler: (args: any) => handleReadProgram(this.context, args),
+      },
+      {
+        toolDefinition: ReadMessageClass_Tool,
+        handler: (args: any) => handleReadMessageClass(this.context, args),
       },
       {
         toolDefinition: ReadTable_Tool,

@@ -18,6 +18,8 @@ const handleReadGuiStatus_1 = require("../../../handlers/gui_status/readonly/han
 const handleGetInclude_1 = require("../../../handlers/include/readonly/handleGetInclude");
 const handleGetIncludesList_1 = require("../../../handlers/include/readonly/handleGetIncludesList");
 const handleReadInterface_1 = require("../../../handlers/interface/readonly/handleReadInterface");
+// Import readonly handlers - Message class (SE91)
+const handleReadMessageClass_1 = require("../../../handlers/message_class/readonly/handleReadMessageClass");
 const handleReadMetadataExtension_1 = require("../../../handlers/metadata_extension/readonly/handleReadMetadataExtension");
 const handleGetPackageContents_1 = require("../../../handlers/package/readonly/handleGetPackageContents");
 const handleReadPackage_1 = require("../../../handlers/package/readonly/handleReadPackage");
@@ -168,6 +170,10 @@ class ReadOnlyHandlersGroup extends BaseHandlerGroup_js_1.BaseHandlerGroup {
             {
                 toolDefinition: handleReadProgram_1.TOOL_DEFINITION,
                 handler: (args) => (0, handleReadProgram_1.handleReadProgram)(this.context, args),
+            },
+            {
+                toolDefinition: handleReadMessageClass_1.TOOL_DEFINITION,
+                handler: (args) => (0, handleReadMessageClass_1.handleReadMessageClass)(this.context, args),
             },
             {
                 toolDefinition: handleReadTable_1.TOOL_DEFINITION,
