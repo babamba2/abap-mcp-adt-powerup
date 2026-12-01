@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.parseSqlQueryXml = parseSqlQueryXml;
 exports.sqlResultToFile = sqlResultToFile;
+exports.checkViewBases = checkViewBases;
 exports.handleGetSqlQuery = handleGetSqlQuery;
 const fs = __importStar(require("node:fs"));
 const path = __importStar(require("node:path"));
@@ -45,6 +46,7 @@ const maskedRead_1 = require("../../../lib/policy/maskedRead");
 const maskSecret_1 = require("../../../lib/policy/maskSecret");
 const personalMask_1 = require("../../../lib/policy/personalMask");
 const tableBlocklist_1 = require("../../../lib/policy/tableBlocklist");
+const viewBases_1 = require("../../../lib/policy/viewBases");
 const sourceOutput_1 = require("../../../lib/sourceOutput");
 const sqlLineWrap_1 = require("../../../lib/sqlLineWrap");
 const utils_1 = require("../../../lib/utils");
@@ -203,6 +205,69 @@ function sqlResultToFile(parsed) {
         ...(parsed.path ? { source_path: parsed.path } : {}),
     };
 }
+/** One metadata SELECT of the server itself (ADT data preview, else the dispatcher's table read). */
+async function policyRows(connection, sql, logger) {
+    try {
+        const response = await (0, clients_1.createAdtClient)(connection, logger)
+            .getUtils()
+            .getSqlQuery({ sql_query: (0, sqlLineWrap_1.wrapSqlLines)(sql), row_number: 5000 });
+        const parsed = response.status === 200 && response.data
+            ? parseSqlQueryXml(response.data, sql, 5000, logger)
+            : { error: `status ${response.status}` };
+        if (parsed.error)
+            throw new Error(String(parsed.error));
+        return parsed.rows;
+    }
+    catch (e) {
+        if (!(0, legacyTableRead_1.isLegacyUnsupported)(e))
+            throw e;
+        const simple = (0, legacyTableRead_1.parseSimpleSelect)(sql);
+        if (!simple)
+            throw e;
+        return (await (0, legacyTableRead_1.legacyTableRead)(connection, {
+            ...simple,
+            maxRows: 5000,
+            sqlQuery: sql,
+        })).rows;
+    }
+}
+/**
+ * The blocklist for the base tables of dictionary views among the names read, so a
+ * view does not open a protected table. Called after the names themselves passed
+ * and right before the rows are read. When the dictionary cannot be read the read
+ * is refused, unless the blocklist is off or the system cannot answer DD26S at all
+ * (ABAP Cloud; a dispatcher too old to read it, which reads no view either).
+ * @param exempt says whether a statement over the names and their base tables may
+ *   skip the blocklist (an aggregate): judged with the base tables, never without
+ */
+async function checkViewBases(connection, tables, acknowledged, logger, exempt) {
+    if (!tables.length || (0, tableBlocklist_1.activeProfile)() === 'off')
+        return;
+    let bases;
+    try {
+        bases = await (0, viewBases_1.viewBaseTables)(connection, tables, (sql) => policyRows(connection, sql, logger));
+    }
+    catch (e) {
+        const why = String(e?.message ?? e);
+        // ABAP Cloud is told by the connection's own settings (JWT); a cloud system reached otherwise is refused
+        const cloud = (0, utils_1.isCloudConnection)(connection.getConfig?.());
+        if (/table DD26S is not allowed/i.test(why) || cloud) {
+            logger?.warn(`Views not checked: this system does not answer DD26S (${why.slice(0, 120)})`);
+            return;
+        }
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidRequest, `Nothing was read: whether ${tables.join(', ')} is a view over a protected table could not be checked (DD26S: ${why.slice(0, 200)}).`);
+    }
+    if (!bases.length || exempt?.([...tables, ...bases]))
+        return;
+    const verdict = (0, tableBlocklist_1.evaluateHits)((0, tableBlocklist_1.checkTables)(bases), acknowledged, (0, tableBlocklist_1.activeProfile)());
+    if (verdict.kind === 'deny' || verdict.kind === 'ask') {
+        logger?.warn(`Blocked view read: ${tables.join(',')} → ${bases.join(',')}`);
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidRequest, verdict.message);
+    }
+    if (verdict.kind === 'approved') {
+        process.stderr.write(`[mcp-abap-adt][blocklist] AUDIT: user-acknowledged view read on ${verdict.tables.join(',')}\n`);
+    }
+}
 const sqlText = (args, parsed) => JSON.stringify(args?.output === 'file' ? sqlResultToFile(parsed) : parsed);
 /**
  * Handler to execute freestyle SQL queries via SAP ADT Data Preview API
@@ -256,6 +321,10 @@ async function handleGetSqlQuery(context, args) {
         const finish = (parsed) => mask && ddic && secret && strict?.ok
             ? (0, maskedRead_1.maskPayload)(parsed, mask, ddic, strict, strict.table, secret)
             : parsed;
+        if (tables.length > 0) {
+            // an aggregate may skip the blocklist only when the tables behind a view may too
+            await checkViewBases(connection, tables, args.acknowledge_risk === true, logger, (all) => (0, tableBlocklist_1.aggregateExempt)(sqlQuery, all));
+        }
         logger?.info(`Executing SQL query (rows=${rowNumber})`);
         const client = (0, clients_1.createAdtClient)(connection, logger);
         let response;
@@ -274,16 +343,20 @@ async function handleGetSqlQuery(context, args) {
             // SELECT on an allow-listed table through ZMCP_ADT_DISPATCH TABLE_READ.
             if (!(0, legacyTableRead_1.isLegacyUnsupported)(e))
                 throw e;
-            const simple = (0, legacyTableRead_1.parseSimpleSelect)(sqlQuery);
-            if (!simple) {
-                throw new Error(`${e.message} Fallback (ZMCP_ADT_DISPATCH TABLE_READ) handles only single-table SELECT … FROM … WHERE … — no JOIN, UNION, GROUP BY or aggregates.`);
+            // a masked read keeps to the row grammar; only an unmasked count goes to count_only
+            const count = mask ? null : (0, legacyTableRead_1.parseCountSelect)(sqlQuery);
+            const simple = count ? null : (0, legacyTableRead_1.parseSimpleSelect)(sqlQuery);
+            if (!count && !simple) {
+                throw new Error(`${e.message} Fallback (ZMCP_ADT_DISPATCH TABLE_READ) handles only single-table SELECT … FROM … WHERE … and SELECT COUNT(*) FROM … — no JOIN, UNION, GROUP BY or other aggregates.`);
             }
-            logger?.info(`Legacy fallback: TABLE_READ ${simple.table}`);
-            const parsed = await (0, legacyTableRead_1.legacyTableRead)(connection, {
-                ...simple,
-                maxRows: rowNumber,
-                sqlQuery,
-            });
+            logger?.info(`Legacy fallback: TABLE_READ ${(count ?? simple).table}${count ? ' (count)' : ''}`);
+            const parsed = count
+                ? await (0, legacyTableRead_1.legacyTableCount)(connection, { ...count, sqlQuery })
+                : await (0, legacyTableRead_1.legacyTableRead)(connection, {
+                    ...simple,
+                    maxRows: rowNumber,
+                    sqlQuery,
+                });
             return {
                 isError: false,
                 content: [

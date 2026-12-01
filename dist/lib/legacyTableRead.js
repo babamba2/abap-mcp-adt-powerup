@@ -10,6 +10,7 @@
  *
  * Only simple single-table statements are translated:
  *   SELECT f1, f2 | * FROM tab [AS a] [WHERE <condition>] [ORDER BY …]
+ *   SELECT COUNT(*) [AS name] FROM tab [WHERE <condition>]  (count_only)
  * The WHERE text is passed on as an Open SQL condition; the ABAP side rejects
  * sub-queries and any table outside its allow list. JOINs, UNION, GROUP BY and
  * aggregates are refused here with a clear message.
@@ -18,7 +19,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.DISPATCH_MAX_ROWS = exports.LEGACY_READABLE_TABLES = void 0;
 exports.isDispatcherCredentialTable = isDispatcherCredentialTable;
 exports.isLegacyUnsupported = isLegacyUnsupported;
+exports.parseCountSelect = parseCountSelect;
 exports.parseSimpleSelect = parseSimpleSelect;
+exports.legacyTableCount = legacyTableCount;
 exports.legacyTableRead = legacyTableRead;
 const tableBlocklist_1 = require("./policy/tableBlocklist");
 const rfcBackend_1 = require("./rfcBackend");
@@ -73,22 +76,47 @@ function isDispatcherCredentialTable(table) {
 function isLegacyUnsupported(error) {
     return /not supported on this SAP system \(legacy|BASIS < 7\.50/i.test(String(error?.message ?? error));
 }
+/** One line of SQL, single spaces, no closing semicolon. */
+const oneLine = (sql) => String(sql ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/;$/, '');
+/** The statement's code: quoted values emptied, so a name such as 'ZAAA_SELECTION' or 'JOIN' is not read as a keyword. */
+const withoutLiterals = (sql) => sql.replace(/'(?:[^']|'')*'/g, "''");
+/**
+ * Parse "SELECT COUNT(*) [AS name] FROM tab [WHERE <condition>]" into
+ * { table, where, column }, or null for anything else.
+ */
+function parseCountSelect(sql) {
+    const text = oneLine(sql);
+    const code = withoutLiterals(text);
+    if (/\b(JOIN|UNION|GROUP BY|HAVING|ORDER BY)\b/i.test(code))
+        return null;
+    const m = /^SELECT COUNT ?\( ?\* ?\)(?: AS ([A-Za-z]\w*))? FROM ([A-Za-z0-9_/]+)(?: WHERE (.+))?$/i.exec(text);
+    if (!m)
+        return null;
+    const [, column = 'COUNT', table, where = ''] = m;
+    if (/\bSELECT\b/i.test(withoutLiterals(where)))
+        return null;
+    return {
+        table: table.toUpperCase(),
+        where: where.trim(),
+        column: column.toUpperCase(),
+    };
+}
 /**
  * Parse a single-table SELECT into { table, fields, where }. Returns null for
  * anything else (joins, unions, aggregates, grouping, sub-selects).
  */
 function parseSimpleSelect(sql) {
-    const text = String(sql ?? '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .replace(/;$/, '');
-    if (/\b(JOIN|UNION|GROUP BY|HAVING)\b/i.test(text))
+    const text = oneLine(sql);
+    if (/\b(JOIN|UNION|GROUP BY|HAVING)\b/i.test(withoutLiterals(text)))
         return null;
     const m = /^SELECT (?:SINGLE |DISTINCT )?(.+?) FROM ([A-Za-z0-9_/]+)(?: (?:AS )?(?!WHERE\b|ORDER\b|UP\b)([A-Za-z]\w*))?(?: WHERE (.+?))?(?: ORDER BY .+?)?(?: UP TO \d+ ROWS)?$/i.exec(text);
     if (!m)
         return null;
     const [, fieldList, table, alias, where = ''] = m;
-    if (/\bSELECT\b/i.test(where))
+    if (/\bSELECT\b/i.test(withoutLiterals(where)))
         return null;
     if (/\b(COUNT|SUM|AVG|MIN|MAX)\s*\(/i.test(fieldList))
         return null;
@@ -103,6 +131,58 @@ function parseSimpleSelect(sql) {
         ? where.replace(new RegExp(`\\b${alias}~`, 'gi'), '')
         : where.replace(/\b\w+~/g, '');
     return { table: table.toUpperCase(), fields, where: cond.trim() };
+}
+/** One TABLE_READ call; a refusal says what this system's dispatcher can read. */
+async function tableRead(connection, table, params) {
+    // Blocklist profile "off": ask the dispatcher to drop its delivery-class
+    // rule, so business tables are readable with the user's SE16 authority.
+    const allTables = (0, tableBlocklist_1.activeProfile)() === 'off';
+    try {
+        const { result } = await (0, rfcBackend_1.callDispatch)(connection, 'TABLE_READ', {
+            table_name: table,
+            ...params,
+            ...(allTables ? { all_tables: 'X' } : {}),
+        });
+        return result;
+    }
+    catch (e) {
+        const msg = String(e?.message ?? e);
+        if (allTables && /is not allowed/i.test(msg)) {
+            throw new Error(isDispatcherCredentialTable(table)
+                ? `${msg} — credential / user master tables stay closed on every blocklist profile, off included.`
+                : `${msg} — MCP_BLOCKLIST_PROFILE=off, but the ZMCP_ADT_DISPATCH installed on this system predates the all_tables flag (2026-11-17). Reinstall the dispatcher (abap/zmcp_adt_dispatch_ecc.abap or _731.abap) to read business tables.`);
+        }
+        if (/is not allowed/i.test(msg)) {
+            throw new Error(`${msg} — table reads on this SAP release (BASIS < 7.50) go through ZMCP_ADT_DISPATCH TABLE_READ, which reads customizing / system tables (delivery class C, G, E, S, W — W since the 2026-10-28 dispatcher; dispatchers installed before 2026-10 accept only ${exports.LEGACY_READABLE_TABLES.join(', ')}) and, since the 2026-11-18 dispatcher, customer tables (Z*, Y*, own namespaces) of any class with your SE16 authority; SAP business tables and personal-data customer tables stay closed.`);
+        }
+        throw e;
+    }
+}
+/**
+ * Count the matching rows through TABLE_READ (count_only) and return them in
+ * the GetSqlQuery response shape: one row, one column. The same allow rules as
+ * a read apply. An older dispatcher ignores count_only and answers a row: that
+ * row is dropped and the reinstall is asked for.
+ */
+async function legacyTableCount(connection, req) {
+    const table = req.table.toUpperCase();
+    const result = await tableRead(connection, table, {
+        field_list: [],
+        condition: req.where,
+        max_rows: 1,
+        count_only: 'X',
+    });
+    if (!(result?.counted ?? result?.COUNTED)) {
+        throw new Error('Row counting needs a newer ZMCP_ADT_DISPATCH on this system (TABLE_READ count_only). Reinstall the dispatcher (abap/zmcp_adt_dispatch_ecc.abap or _731.abap).');
+    }
+    const total = String(result?.count ?? result?.COUNT ?? '');
+    return {
+        sql_query: req.sqlQuery ?? `SELECT COUNT(*) FROM ${table}`,
+        row_number: 1,
+        total_rows: 1,
+        columns: [{ name: req.column, type: 'C' }],
+        rows: [{ [req.column]: total }],
+    };
 }
 /**
  * Read rows through ZMCP_ADT_DISPATCH TABLE_READ and return them in the
@@ -121,29 +201,11 @@ async function legacyTableRead(connection, req) {
     const fetchRows = Math.min(req.maxRows + 1, exports.DISPATCH_MAX_ROWS);
     // Blocklist profile "off": ask the dispatcher to drop its delivery-class
     // rule, so business tables are readable with the user's SE16 authority.
-    const allTables = (0, tableBlocklist_1.activeProfile)() === 'off';
-    let result;
-    try {
-        ({ result } = await (0, rfcBackend_1.callDispatch)(connection, 'TABLE_READ', {
-            table_name: table,
-            field_list: req.fields ?? [],
-            condition: req.where ?? '',
-            max_rows: fetchRows,
-            ...(allTables ? { all_tables: 'X' } : {}),
-        }));
-    }
-    catch (e) {
-        const msg = String(e?.message ?? e);
-        if (allTables && /is not allowed/i.test(msg)) {
-            throw new Error(isDispatcherCredentialTable(table)
-                ? `${msg} — credential / user master tables stay closed on every blocklist profile, off included.`
-                : `${msg} — MCP_BLOCKLIST_PROFILE=off, but the ZMCP_ADT_DISPATCH installed on this system predates the all_tables flag (2026-11-17). Reinstall the dispatcher (abap/zmcp_adt_dispatch_ecc.abap or _731.abap) to read business tables.`);
-        }
-        if (/is not allowed/i.test(msg)) {
-            throw new Error(`${msg} — table reads on this SAP release (BASIS < 7.50) go through ZMCP_ADT_DISPATCH TABLE_READ, which reads customizing / system tables (delivery class C, G, E, S, W — W since the 2026-10-28 dispatcher; dispatchers installed before 2026-10 accept only ${exports.LEGACY_READABLE_TABLES.join(', ')}) and, since the 2026-11-18 dispatcher, customer tables (Z*, Y*, own namespaces) of any class with your SE16 authority; SAP business tables and personal-data customer tables stay closed.`);
-        }
-        throw e;
-    }
+    const result = await tableRead(connection, table, {
+        field_list: req.fields ?? [],
+        condition: req.where ?? '',
+        max_rows: fetchRows,
+    });
     const all = Array.isArray(result?.rows ?? result?.ROWS)
         ? (result.rows ?? result.ROWS)
         : [];

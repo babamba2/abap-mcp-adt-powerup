@@ -50,6 +50,7 @@ const tableBlocklist_1 = require("../../../lib/policy/tableBlocklist");
 const profile_1 = require("../../../lib/profile");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
+const handleGetSqlQuery_1 = require("../../system/readonly/handleGetSqlQuery");
 // Same cap as the ABAP REMOTE_READ action; larger extracts page with skip_rows.
 const MAX_ROWS = 5000;
 // Rows returned when max_rows is not given: enough to see the data shape without a large dump.
@@ -68,7 +69,8 @@ exports.TOOL_DEFINITION = {
         'or enter another. A destination is saved after its first successful read. Business tables are ' +
         'allowed; the table blocklist still applies. One table per call (no joins); a row longer than 512 ' +
         'characters fails, so pick fields. Filter on key / indexed fields (large tables time out otherwise) ' +
-        'and page large extracts with skip_rows.',
+        'and page large extracts with skip_rows. count_only counts every row of the table (no condition; needs the ' +
+        'REMOTE_COUNT action of the dispatcher) and answers {count, counted: true} without rows.',
     inputSchema: {
         table_name: z.string().describe('Table in the remote system, e.g. VBAK.'),
         fields: z
@@ -87,6 +89,10 @@ exports.TOOL_DEFINITION = {
             .number()
             .optional()
             .describe('Rows to skip first, for paging (default 0).'),
+        count_only: z
+            .boolean()
+            .optional()
+            .describe('Only the number of rows in the whole table, no rows. Cannot be combined with where.'),
         destination: z
             .string()
             .optional()
@@ -196,11 +202,12 @@ function splitWhereLines(condition, width = OPTION_WIDTH) {
  */
 function dispatchErrorText(error) {
     const msg = String(error?.message ?? error);
-    if (/Unknown action:\s*REMOTE_READ/i.test(msg)) {
-        return ('REMOTE_READ is not in ZMCP_ADT_DISPATCH on the connected system. Upload the current ' +
+    const unknown = msg.match(/Unknown action:\s*(REMOTE_\w+)/i);
+    if (unknown) {
+        return (`${unknown[1].toUpperCase()} is not in ZMCP_ADT_DISPATCH on the connected system. Upload the current ` +
             'dispatcher source (sc4sap abap/zmcp_adt_dispatch.abap or _ecc.abap) there first.');
     }
-    return msg.replace(/^ZMCP_ADT_DISPATCH error \(action=REMOTE_READ, subrc=\d+\):\s*/, '');
+    return msg.replace(/^ZMCP_ADT_DISPATCH error \(action=REMOTE_\w+, subrc=\d+\):\s*/, '');
 }
 /**
  * GetRemoteTableContents: rows of one table in another SAP system via the dispatcher action
@@ -231,6 +238,34 @@ async function handleGetRemoteTableContents(context, args) {
         }
         if (verdict.kind === 'approved') {
             process.stderr.write(`[mcp-abap-adt][blocklist] AUDIT: user-acknowledged GetRemoteTableContents on ${verdict.tables.join(',')}\n`);
+        }
+        // a view is checked with its base tables, as the connected system defines it
+        await (0, handleGetSqlQuery_1.checkViewBases)(connection, [tableName], args.acknowledge_risk === true, logger);
+        // The row count of the whole table: no row leaves the other system, so nothing is masked.
+        if (args.count_only === true) {
+            if (String(args.where ?? '').trim()) {
+                throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, 'count_only counts every row of the table; it takes no where condition');
+            }
+            let counted;
+            try {
+                ({ result: counted } = await (0, rfcBackend_1.callDispatch)(connection, 'REMOTE_COUNT', {
+                    destination,
+                    table_name: tableName,
+                }));
+            }
+            catch (e) {
+                throw new Error(dispatchErrorText(e));
+            }
+            rememberRemoteDestination(destination);
+            return {
+                isError: false,
+                content: [
+                    {
+                        type: 'text',
+                        text: typeof counted === 'string' ? counted : JSON.stringify(counted),
+                    },
+                ],
+            };
         }
         // Test-data mode: the DDIC of the connected (DEV) system first; no rows when it fails.
         const mask = (0, personalMask_1.maskSpecFrom)(args.mask);

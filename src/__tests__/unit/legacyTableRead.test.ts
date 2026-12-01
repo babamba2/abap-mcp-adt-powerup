@@ -1,7 +1,9 @@
 import {
   isLegacyUnsupported,
   LEGACY_READABLE_TABLES,
+  legacyTableCount,
   legacyTableRead,
+  parseCountSelect,
   parseSimpleSelect,
 } from '../../lib/legacyTableRead';
 import { callDispatch } from '../../lib/rfcBackend';
@@ -72,6 +74,65 @@ describe('legacy table read (BASIS < 7.50 fallback)', () => {
         "SELECT NAME FROM MODACT WHERE NAME IN ( SELECT NAME FROM MODATTR WHERE STATUS = 'A' )",
       ),
     ).toBeNull();
+  });
+
+  it('reads keyword-looking values inside quotes as values', () => {
+    expect(
+      parseSimpleSelect(
+        "SELECT TCODE FROM TSTC WHERE TCODE IN ('ZAAA_SELECTION', 'JOIN', 'ZSELECT')",
+      ),
+    ).toMatchObject({ table: 'TSTC' });
+    expect(
+      parseSimpleSelect(
+        "SELECT NAME FROM MODACT WHERE NAME = 'A' AND NAME IN ( SELECT NAME FROM MODATTR )",
+      ),
+    ).toBeNull();
+  });
+
+  it('parses a row count, with or without a name and a condition', () => {
+    expect(parseCountSelect('SELECT COUNT(*) AS CNT FROM tadir')).toEqual({
+      table: 'TADIR',
+      where: '',
+      column: 'CNT',
+    });
+    expect(
+      parseCountSelect("select count( * ) from T100 where ARBGB = 'ZSELECT';"),
+    ).toEqual({ table: 'T100', where: "ARBGB = 'ZSELECT'", column: 'COUNT' });
+    expect(parseCountSelect('SELECT COUNT(*), NAME FROM T100')).toBeNull();
+    expect(
+      parseCountSelect(
+        'SELECT COUNT(*) FROM T100 WHERE MSGNR IN ( SELECT MSGNR FROM T100 )',
+      ),
+    ).toBeNull();
+    expect(parseCountSelect('SELECT NAME FROM T100')).toBeNull();
+  });
+
+  it('counts through TABLE_READ count_only and answers one row', async () => {
+    dispatch.mockResolvedValueOnce({
+      result: { rows: [], count: 18412746, counted: true },
+    });
+    const r = await legacyTableCount({} as any, {
+      table: 'dd03l',
+      where: '',
+      column: 'CNT',
+    });
+    expect(r.rows).toEqual([{ CNT: '18412746' }]);
+    expect(dispatch.mock.calls.at(-1)?.[2]).toMatchObject({
+      table_name: 'DD03L',
+      count_only: 'X',
+      max_rows: 1,
+    });
+    dispatch.mockReset();
+  });
+
+  it('asks for the newer dispatcher when count_only is ignored, without passing rows on', async () => {
+    dispatch.mockResolvedValueOnce({
+      result: { rows: [{ name: 'SECRET' }], count: 1 },
+    });
+    await expect(
+      legacyTableCount({} as any, { table: 'T100', where: '', column: 'CNT' }),
+    ).rejects.toThrow(/newer ZMCP_ADT_DISPATCH/);
+    dispatch.mockReset();
   });
 
   it('allows only the customizing tables sc4sap needs', () => {

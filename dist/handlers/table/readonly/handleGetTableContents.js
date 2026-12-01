@@ -144,6 +144,7 @@ async function handleGetTableContents(context, args) {
         const finish = (payload) => mask && ddic && secret
             ? (0, maskedRead_1.maskPayload)(payload, mask, ddic, null, String(tableName).toUpperCase(), secret)
             : payload;
+        await (0, handleGetSqlQuery_1.checkViewBases)(connection, [String(tableName)], args.acknowledge_risk === true, logger);
         logger?.info(`Reading table contents: ${tableName} (max_rows=${maxRows})`);
         const client = (0, clients_1.createAdtClient)(connection, logger);
         let response;

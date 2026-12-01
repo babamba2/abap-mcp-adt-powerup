@@ -20,6 +20,7 @@ import {
 } from '../../../lib/policy/tableBlocklist';
 import { ErrorCode, McpError } from '../../../lib/utils';
 import {
+  checkViewBases,
   parseSqlQueryXml,
   type SqlQueryResponse,
 } from '../../system/readonly/handleGetSqlQuery';
@@ -171,6 +172,13 @@ export async function handleGetTableContents(
             secret,
           )
         : payload;
+
+    await checkViewBases(
+      connection,
+      [String(tableName)],
+      args.acknowledge_risk === true,
+      logger,
+    );
 
     logger?.info(`Reading table contents: ${tableName} (max_rows=${maxRows})`);
 

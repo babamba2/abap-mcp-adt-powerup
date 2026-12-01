@@ -5,6 +5,8 @@
 ## [Unreleased]
 
 ### Added
+- **Row count** through the dispatcher on BASIS < 7.50 (`SELECT COUNT(*)` in `GetSqlQuery`, `TABLE_READ count_only`) and of a whole table of another system (`count_only` on `GetRemoteTableContents`, dispatcher `REMOTE_COUNT`).
+- **Views and the table blocklist**: the tables a dictionary view is built on (DD26S, through views on views) are checked like tables named directly, for rows and counts. ABAP Cloud connections (JWT) and dispatchers too old to read DD26S are not checked; a CDS entity asked for by a name that differs from its dictionary view is not recognised as a view.
 - **`RunClass`**: runs a console class (`IF_OO_ADT_CLASSRUN`) through ADT (`/sap/bc/adt/oo/classrun/<name>`) and returns its output text (`truncated` when cut). It is a runtime-execution tool, so the tier guard blocks it on QA and PRD. ADT answers HTTP 500 when the class runs in the same stateful session that created and activated it: run it from a fresh connection. Smoke-checked on S/4HANA (packed install).
 
 ## [4.16.0] - 2026-11-25

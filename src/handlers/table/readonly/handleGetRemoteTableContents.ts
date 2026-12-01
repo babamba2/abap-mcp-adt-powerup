@@ -19,6 +19,7 @@ import {
 import { getActiveAlias } from '../../../lib/profile';
 import { callDispatch } from '../../../lib/rfcBackend';
 import { ErrorCode, McpError } from '../../../lib/utils';
+import { checkViewBases } from '../../system/readonly/handleGetSqlQuery';
 
 // Same cap as the ABAP REMOTE_READ action; larger extracts page with skip_rows.
 const MAX_ROWS = 5000;
@@ -40,7 +41,8 @@ export const TOOL_DEFINITION = {
     'or enter another. A destination is saved after its first successful read. Business tables are ' +
     'allowed; the table blocklist still applies. One table per call (no joins); a row longer than 512 ' +
     'characters fails, so pick fields. Filter on key / indexed fields (large tables time out otherwise) ' +
-    'and page large extracts with skip_rows.',
+    'and page large extracts with skip_rows. count_only counts every row of the table (no condition; needs the ' +
+    'REMOTE_COUNT action of the dispatcher) and answers {count, counted: true} without rows.',
   inputSchema: {
     table_name: z.string().describe('Table in the remote system, e.g. VBAK.'),
     fields: z
@@ -63,6 +65,12 @@ export const TOOL_DEFINITION = {
       .number()
       .optional()
       .describe('Rows to skip first, for paging (default 0).'),
+    count_only: z
+      .boolean()
+      .optional()
+      .describe(
+        'Only the number of rows in the whole table, no rows. Cannot be combined with where.',
+      ),
     destination: z
       .string()
       .optional()
@@ -181,14 +189,15 @@ export function splitWhereLines(
  */
 export function dispatchErrorText(error: unknown): string {
   const msg = String((error as Error)?.message ?? error);
-  if (/Unknown action:\s*REMOTE_READ/i.test(msg)) {
+  const unknown = msg.match(/Unknown action:\s*(REMOTE_\w+)/i);
+  if (unknown) {
     return (
-      'REMOTE_READ is not in ZMCP_ADT_DISPATCH on the connected system. Upload the current ' +
+      `${unknown[1].toUpperCase()} is not in ZMCP_ADT_DISPATCH on the connected system. Upload the current ` +
       'dispatcher source (sc4sap abap/zmcp_adt_dispatch.abap or _ecc.abap) there first.'
     );
   }
   return msg.replace(
-    /^ZMCP_ADT_DISPATCH error \(action=REMOTE_READ, subrc=\d+\):\s*/,
+    /^ZMCP_ADT_DISPATCH error \(action=REMOTE_\w+, subrc=\d+\):\s*/,
     '',
   );
 }
@@ -235,6 +244,44 @@ export async function handleGetRemoteTableContents(
       process.stderr.write(
         `[mcp-abap-adt][blocklist] AUDIT: user-acknowledged GetRemoteTableContents on ${verdict.tables.join(',')}\n`,
       );
+    }
+
+    // a view is checked with its base tables, as the connected system defines it
+    await checkViewBases(
+      connection,
+      [tableName],
+      args.acknowledge_risk === true,
+      logger,
+    );
+
+    // The row count of the whole table: no row leaves the other system, so nothing is masked.
+    if (args.count_only === true) {
+      if (String(args.where ?? '').trim()) {
+        throw new McpError(
+          ErrorCode.InvalidParams,
+          'count_only counts every row of the table; it takes no where condition',
+        );
+      }
+      let counted: unknown;
+      try {
+        ({ result: counted } = await callDispatch(connection, 'REMOTE_COUNT', {
+          destination,
+          table_name: tableName,
+        }));
+      } catch (e) {
+        throw new Error(dispatchErrorText(e));
+      }
+      rememberRemoteDestination(destination);
+      return {
+        isError: false,
+        content: [
+          {
+            type: 'text',
+            text:
+              typeof counted === 'string' ? counted : JSON.stringify(counted),
+          },
+        ],
+      };
     }
 
     // Test-data mode: the DDIC of the connected (DEV) system first; no rows when it fails.

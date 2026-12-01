@@ -15,6 +15,10 @@ jest.mock('../../lib/rfcBackend', () => ({
 }));
 jest.mock('../../lib/clients', () => ({ createAdtClient: jest.fn() }));
 jest.mock('../../lib/profile', () => ({ getActiveAlias: jest.fn() }));
+// no view among the tables read here (viewBases.test.ts covers views)
+jest.mock('../../lib/policy/viewBases', () => ({
+  viewBaseTables: async () => [],
+}));
 jest.mock('../../lib/policy/tableBlocklist', () => ({
   ...jest.requireActual('../../lib/policy/tableBlocklist'),
   activeProfile: () => 'standard',

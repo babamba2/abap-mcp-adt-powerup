@@ -13,6 +13,10 @@ import { callDispatch } from '../../lib/rfcBackend';
 
 jest.mock('../../lib/rfcBackend', () => ({ callDispatch: jest.fn() }));
 jest.mock('../../lib/profile', () => ({ getActiveAlias: jest.fn() }));
+jest.mock('../../lib/policy/viewBases', () => ({
+  viewBaseTables: async (_c: unknown, names: string[]) =>
+    names.includes('ZV_USERS') ? ['USR02'] : [],
+}));
 jest.mock('../../lib/policy/tableBlocklist', () => ({
   activeProfile: () => 'standard',
   checkTables: (names: string[]) =>
@@ -151,6 +155,16 @@ describe('saved destinations', () => {
     expect(list[0]).toBe('D11');
   });
 
+  it('refuses a view over a blocklisted table', async () => {
+    const r = await handleGetRemoteTableContents(ctx, {
+      table_name: 'zv_users',
+      destination: 'PRDCLNT100',
+    });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toMatch(/blocked: USR02/);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('refuses a blocklisted table before calling SAP', async () => {
     const r = await handleGetRemoteTableContents(ctx, {
       table_name: 'usr02',
@@ -159,6 +173,60 @@ describe('saved destinations', () => {
     expect(r.isError).toBe(true);
     expect(textOf(r)).toMatch(/blocked: USR02/);
     expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('count_only', () => {
+  beforeEach(() => {
+    alias.mockReturnValue(null);
+    dispatch.mockReset();
+  });
+
+  it('counts through REMOTE_COUNT and sends no condition, mask or row cap', async () => {
+    dispatch.mockResolvedValueOnce({
+      result: { table: 'T001', count: 42, counted: true },
+    });
+    const r = await handleGetRemoteTableContents(ctx, {
+      table_name: 't001',
+      destination: 'PRDCLNT100',
+      count_only: true,
+      max_rows: 1,
+      mask: { salt: 'a'.repeat(32) },
+    });
+    expect(r.isError).toBe(false);
+    expect(JSON.parse(textOf(r))).toMatchObject({ count: 42, counted: true });
+    expect(dispatch).toHaveBeenCalledWith(ctx.connection, 'REMOTE_COUNT', {
+      destination: 'PRDCLNT100',
+      table_name: 'T001',
+    });
+  });
+
+  it('refuses a condition, a blocklisted table and a dispatcher without the action', async () => {
+    const where = await handleGetRemoteTableContents(ctx, {
+      table_name: 'T001',
+      destination: 'D',
+      count_only: true,
+      where: "BUKRS = '1000'",
+    });
+    expect(textOf(where)).toMatch(/takes no where/);
+    const blocked = await handleGetRemoteTableContents(ctx, {
+      table_name: 'USR02',
+      destination: 'D',
+      count_only: true,
+    });
+    expect(textOf(blocked)).toMatch(/blocked: USR02/);
+    expect(dispatch).not.toHaveBeenCalled();
+    dispatch.mockRejectedValueOnce(
+      new Error(
+        'ZMCP_ADT_DISPATCH error (action=REMOTE_COUNT, subrc=4): Unknown action: REMOTE_COUNT',
+      ),
+    );
+    const old = await handleGetRemoteTableContents(ctx, {
+      table_name: 'T001',
+      destination: 'D',
+      count_only: true,
+    });
+    expect(textOf(old)).toMatch(/REMOTE_COUNT is not in ZMCP_ADT_DISPATCH/);
   });
 });
 
