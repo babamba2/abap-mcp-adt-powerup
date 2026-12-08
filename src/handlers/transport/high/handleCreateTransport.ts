@@ -9,12 +9,22 @@
 
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { callDispatch } from '../../../lib/rfcBackend';
 import {
+  type AxiosResponse,
   ErrorCode,
   McpError,
   return_error,
   return_response,
 } from '../../../lib/utils';
+import {
+  CTS_MANAGE_ACTION,
+  CTS_MANAGE_INSTALL_HINT,
+  type CtsManageResult,
+  ctsCreateParams,
+  isCreateUnsupportedOnLegacy,
+  isCtsManageMissing,
+} from '../ctsRfc';
 
 export const TOOL_DEFINITION = {
   name: 'CreateTransport',
@@ -54,6 +64,66 @@ interface CreateTransportArgs {
   description: string;
   target_system?: string;
   owner?: string;
+}
+
+/**
+ * The ZMCP_ADT_UTILS route for systems whose ADT cannot create a request (BASIS < 7.50).
+ * The request is owned by the connected user; a missing helper gets an install hint.
+ */
+async function createViaUtils(
+  context: HandlerContext,
+  args: CreateTransportArgs,
+  adtError: string,
+) {
+  if (args.owner?.trim()) {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      'owner is not supported on this system: the request is created for the connected user. Change the owner afterwards with UpdateTransport.',
+    );
+  }
+  let resp: { result: any; message: string };
+  try {
+    resp = await callDispatch(
+      context.connection,
+      CTS_MANAGE_ACTION,
+      ctsCreateParams(args),
+    );
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (isCtsManageMissing(msg))
+      throw new McpError(
+        ErrorCode.InternalError,
+        `${CTS_MANAGE_INSTALL_HINT} (ADT said: ${adtError})`,
+      );
+    throw new McpError(
+      ErrorCode.InternalError,
+      `Failed to create transport: ${msg}`,
+    );
+  }
+  const r: CtsManageResult =
+    resp?.result && typeof resp.result === 'object' ? resp.result : {};
+  return return_response({
+    data: JSON.stringify(
+      {
+        success: true,
+        transport_request: r.request,
+        task_number: r.task,
+        description: r.description ?? args.description,
+        type: r.type,
+        target_system: r.target || 'LOCAL',
+        owner: r.owner,
+        client: r.client,
+        route: 'zmcp_adt_utils',
+        message: `Transport request ${r.request ?? 'unknown'} created successfully (ZMCP_ADT_UTILS, ADT cannot create on this system)`,
+      },
+      null,
+      2,
+    ),
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config: {} as any,
+  } as AxiosResponse);
 }
 
 /**
@@ -190,6 +260,14 @@ export async function handleCreateTransport(
           ? error.response.data
           : JSON.stringify(error.response.data)
         : error.message || String(error);
+
+      // BASIS < 7.50: ADT has no create endpoint → ZMCP_ADT_UTILS (CTS_MANAGE → ZMCP_CTS_MANAGE).
+      if (isCreateUnsupportedOnLegacy(errorMessage)) {
+        logger?.info(
+          'ADT cannot create requests on this system (BASIS < 7.50) - using ZMCP_CTS_MANAGE',
+        );
+        return await createViaUtils(context, typedArgs, errorMessage);
+      }
 
       throw new McpError(
         ErrorCode.InternalError,

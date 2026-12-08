@@ -19,6 +19,7 @@ exports.handleRunBusinessQuery = handleRunBusinessQuery;
 exports.handlePreviewBusinessAction = handlePreviewBusinessAction;
 exports.handleExecuteBusinessAction = handleExecuteBusinessAction;
 const bizRfc_1 = require("../../lib/bizRfc");
+const bizQueryFile_1 = require("../../lib/bizQueryFile");
 const profile_1 = require("../../lib/profile");
 const utils_1 = require("../../lib/utils");
 const PARAMS_SCHEMA = {
@@ -48,6 +49,15 @@ exports.RunBusinessQuery_Tool = {
             precheck: {
                 type: 'boolean',
                 description: 'true = run PRECHECK for a write action instead of QUERY. Default false.',
+            },
+            output: {
+                type: 'string',
+                enum: ['inline', 'file'],
+                description: '"inline" (default) or "file": writes the full answer as one envelope file under the MCP output dir (biz/) and returns only the file path and counts, never rows.',
+            },
+            runTag: {
+                type: 'string',
+                description: 'Only with output "file": a short tag [A-Za-z0-9_-], 1-32 characters, stored in the envelope so one run can find its own files.',
             },
         },
         required: ['action'],
@@ -148,7 +158,48 @@ async function handleListBusinessActions(context, _args) {
 }
 async function handleRunBusinessQuery(context, args) {
     try {
-        return await run(context, args?.precheck === true ? 'PRECHECK' : 'QUERY', args);
+        const mode = args?.precheck === true ? 'PRECHECK' : 'QUERY';
+        const output = args?.output ?? 'inline';
+        if (output !== 'inline' && output !== 'file') {
+            return (0, utils_1.return_error)(new Error('output must be "inline" or "file"'));
+        }
+        const runTag = (0, bizQueryFile_1.validateRunTag)(args?.runTag);
+        if (runTag && output !== 'file') {
+            return (0, utils_1.return_error)(new Error('runTag is only valid with output "file"'));
+        }
+        if (output !== 'file')
+            return await run(context, mode, args);
+        const action = String(args?.action ?? '').trim();
+        if (!action)
+            return (0, utils_1.return_error)(new Error('action is required'));
+        const params = asParams(args?.params);
+        const r = await (0, bizRfc_1.callBizExecute)(context.connection, {
+            action,
+            mode,
+            params,
+        });
+        const envelope = (0, bizQueryFile_1.buildBizEnvelope)({
+            action,
+            params,
+            precheck: mode === 'PRECHECK',
+            runTag,
+            alias: (0, profile_1.getActiveAlias)(),
+            sapUrl: process.env.SAP_URL,
+            sapClient: process.env.SAP_CLIENT,
+            now: new Date(),
+            mode,
+            result: r,
+        });
+        const file = (0, bizQueryFile_1.writeBizEnvelope)(envelope);
+        return {
+            isError: false,
+            content: [
+                {
+                    type: 'text',
+                    text: JSON.stringify((0, bizQueryFile_1.summarizeBizEnvelope)(envelope, file), null, 2),
+                },
+            ],
+        };
     }
     catch (e) {
         return (0, utils_1.return_error)(e);

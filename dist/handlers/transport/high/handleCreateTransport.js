@@ -11,7 +11,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateTransport = handleCreateTransport;
 const clients_1 = require("../../../lib/clients");
+const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
+const ctsRfc_1 = require("../ctsRfc");
 exports.TOOL_DEFINITION = {
     name: 'CreateTransport',
     available_in: ['onprem', 'cloud'],
@@ -41,6 +43,44 @@ exports.TOOL_DEFINITION = {
         required: ['description'],
     },
 };
+/**
+ * The ZMCP_ADT_UTILS route for systems whose ADT cannot create a request (BASIS < 7.50).
+ * The request is owned by the connected user; a missing helper gets an install hint.
+ */
+async function createViaUtils(context, args, adtError) {
+    if (args.owner?.trim()) {
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, 'owner is not supported on this system: the request is created for the connected user. Change the owner afterwards with UpdateTransport.');
+    }
+    let resp;
+    try {
+        resp = await (0, rfcBackend_1.callDispatch)(context.connection, ctsRfc_1.CTS_MANAGE_ACTION, (0, ctsRfc_1.ctsCreateParams)(args));
+    }
+    catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        if ((0, ctsRfc_1.isCtsManageMissing)(msg))
+            throw new utils_1.McpError(utils_1.ErrorCode.InternalError, `${ctsRfc_1.CTS_MANAGE_INSTALL_HINT} (ADT said: ${adtError})`);
+        throw new utils_1.McpError(utils_1.ErrorCode.InternalError, `Failed to create transport: ${msg}`);
+    }
+    const r = resp?.result && typeof resp.result === 'object' ? resp.result : {};
+    return (0, utils_1.return_response)({
+        data: JSON.stringify({
+            success: true,
+            transport_request: r.request,
+            task_number: r.task,
+            description: r.description ?? args.description,
+            type: r.type,
+            target_system: r.target || 'LOCAL',
+            owner: r.owner,
+            client: r.client,
+            route: 'zmcp_adt_utils',
+            message: `Transport request ${r.request ?? 'unknown'} created successfully (ZMCP_ADT_UTILS, ADT cannot create on this system)`,
+        }, null, 2),
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config: {},
+    });
+}
 /**
  * Main handler for CreateTransport MCP tool
  *
@@ -153,6 +193,11 @@ async function handleCreateTransport(context, args) {
                     ? error.response.data
                     : JSON.stringify(error.response.data)
                 : error.message || String(error);
+            // BASIS < 7.50: ADT has no create endpoint → ZMCP_ADT_UTILS (CTS_MANAGE → ZMCP_CTS_MANAGE).
+            if ((0, ctsRfc_1.isCreateUnsupportedOnLegacy)(errorMessage)) {
+                logger?.info('ADT cannot create requests on this system (BASIS < 7.50) - using ZMCP_CTS_MANAGE');
+                return await createViaUtils(context, typedArgs, errorMessage);
+            }
             throw new utils_1.McpError(utils_1.ErrorCode.InternalError, `Failed to create transport: ${errorMessage}`);
         }
     }

@@ -400,6 +400,10 @@ import {
   handleCreateTransport,
 } from '../../../handlers/transport/high/handleCreateTransport';
 import {
+  handleUpdateTransport,
+  TOOL_DEFINITION as UpdateTransport_Tool,
+} from '../../../handlers/transport/high/handleUpdateTransport';
+import {
   TOOL_DEFINITION as CreateCdsUnitTest_Tool,
   handleCreateCdsUnitTest,
 } from '../../../handlers/unit_test/high/handleCreateCdsUnitTest';
@@ -531,6 +535,10 @@ export class HighLevelHandlersGroup extends BaseHandlerGroup {
       {
         toolDefinition: CreateTransport_Tool,
         handler: withContext(handleCreateTransport),
+      },
+      {
+        toolDefinition: UpdateTransport_Tool,
+        handler: withContext(handleUpdateTransport),
       },
       {
         toolDefinition: CreateTable_Tool,

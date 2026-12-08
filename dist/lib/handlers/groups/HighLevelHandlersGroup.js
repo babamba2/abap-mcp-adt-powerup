@@ -105,6 +105,7 @@ const handleReadTextElementsBulk_1 = require("../../../handlers/text_element/hig
 const handleUpdateTextElement_1 = require("../../../handlers/text_element/high/handleUpdateTextElement");
 const handleWriteTextElementsBulk_1 = require("../../../handlers/text_element/high/handleWriteTextElementsBulk");
 const handleCreateTransport_1 = require("../../../handlers/transport/high/handleCreateTransport");
+const handleUpdateTransport_1 = require("../../../handlers/transport/high/handleUpdateTransport");
 const handleCreateCdsUnitTest_1 = require("../../../handlers/unit_test/high/handleCreateCdsUnitTest");
 const handleCreateUnitTest_1 = require("../../../handlers/unit_test/high/handleCreateUnitTest");
 const handleDeleteCdsUnitTest_1 = require("../../../handlers/unit_test/high/handleDeleteCdsUnitTest");
@@ -180,6 +181,10 @@ class HighLevelHandlersGroup extends BaseHandlerGroup_js_1.BaseHandlerGroup {
             {
                 toolDefinition: handleCreateTransport_1.TOOL_DEFINITION,
                 handler: withContext(handleCreateTransport_1.handleCreateTransport),
+            },
+            {
+                toolDefinition: handleUpdateTransport_1.TOOL_DEFINITION,
+                handler: withContext(handleUpdateTransport_1.handleUpdateTransport),
             },
             {
                 toolDefinition: handleCreateTable_1.TOOL_DEFINITION,

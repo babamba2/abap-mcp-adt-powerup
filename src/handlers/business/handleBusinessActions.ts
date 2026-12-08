@@ -11,9 +11,15 @@
  * Companion ABAP: sc4sap/abap/biz/ (ZMCP_BIZ_EXECUTE, ZCL_MCP_BIZ_*).
  */
 
+import {
+  buildBizEnvelope,
+  summarizeBizEnvelope,
+  validateRunTag,
+  writeBizEnvelope,
+} from '../../lib/bizQueryFile';
 import { type BizMode, type BizResult, callBizExecute } from '../../lib/bizRfc';
 import type { HandlerContext } from '../../lib/handlers/interfaces';
-import { getActiveTier } from '../../lib/profile';
+import { getActiveAlias, getActiveTier } from '../../lib/profile';
 import { return_error } from '../../lib/utils';
 
 const PARAMS_SCHEMA = {
@@ -51,6 +57,17 @@ export const RunBusinessQuery_Tool = {
         type: 'boolean',
         description:
           'true = run PRECHECK for a write action instead of QUERY. Default false.',
+      },
+      output: {
+        type: 'string',
+        enum: ['inline', 'file'],
+        description:
+          '"inline" (default) or "file": writes the full answer as one envelope file under the MCP output dir (biz/) and returns only the file path and counts, never rows.',
+      },
+      runTag: {
+        type: 'string',
+        description:
+          'Only with output "file": a short tag [A-Za-z0-9_-], 1-32 characters, stored in the envelope so one run can find its own files.',
       },
     },
     required: ['action'],
@@ -175,11 +192,47 @@ export async function handleRunBusinessQuery(
   args: any,
 ) {
   try {
-    return await run(
-      context,
-      args?.precheck === true ? 'PRECHECK' : 'QUERY',
-      args,
-    );
+    const mode: BizMode = args?.precheck === true ? 'PRECHECK' : 'QUERY';
+    const output = args?.output ?? 'inline';
+    if (output !== 'inline' && output !== 'file') {
+      return return_error(new Error('output must be "inline" or "file"'));
+    }
+    const runTag = validateRunTag(args?.runTag);
+    if (runTag && output !== 'file') {
+      return return_error(new Error('runTag is only valid with output "file"'));
+    }
+    if (output !== 'file') return await run(context, mode, args);
+
+    const action = String(args?.action ?? '').trim();
+    if (!action) return return_error(new Error('action is required'));
+    const params = asParams(args?.params);
+    const r = await callBizExecute(context.connection, {
+      action,
+      mode,
+      params,
+    });
+    const envelope = buildBizEnvelope({
+      action,
+      params,
+      precheck: mode === 'PRECHECK',
+      runTag,
+      alias: getActiveAlias(),
+      sapUrl: process.env.SAP_URL,
+      sapClient: process.env.SAP_CLIENT,
+      now: new Date(),
+      mode,
+      result: r,
+    });
+    const file = writeBizEnvelope(envelope);
+    return {
+      isError: false,
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(summarizeBizEnvelope(envelope, file), null, 2),
+        },
+      ],
+    };
   } catch (e) {
     return return_error(e);
   }

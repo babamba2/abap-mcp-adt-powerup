@@ -118,6 +118,10 @@ import {
   handleGetAreaMenu,
 } from '../../../handlers/system/readonly/handleGetAreaMenu';
 import {
+  TOOL_DEFINITION as GetIconImages_Tool,
+  handleGetIconImages,
+} from '../../../handlers/system/readonly/handleGetIconImages';
+import {
   TOOL_DEFINITION as GetJobUsage_Tool,
   handleGetJobUsage,
 } from '../../../handlers/system/readonly/handleGetJobUsage';
@@ -279,6 +283,10 @@ export class ReadOnlyHandlersGroup extends BaseHandlerGroup {
       {
         toolDefinition: RenderAdobeXdp_Tool,
         handler: (args: any) => handleRenderAdobeXdp(this.context, args),
+      },
+      {
+        toolDefinition: GetIconImages_Tool,
+        handler: (args: any) => handleGetIconImages(this.context, args),
       },
       {
         toolDefinition: GetStandardText_Tool,

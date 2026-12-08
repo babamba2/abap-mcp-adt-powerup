@@ -33,6 +33,7 @@ const handleReadServiceDefinition_1 = require("../../../handlers/service_definit
 const handleReadStructure_1 = require("../../../handlers/structure/readonly/handleReadStructure");
 const handleGetAdobeFormContent_1 = require("../../../handlers/system/readonly/handleGetAdobeFormContent");
 const handleGetAreaMenu_1 = require("../../../handlers/system/readonly/handleGetAreaMenu");
+const handleGetIconImages_1 = require("../../../handlers/system/readonly/handleGetIconImages");
 const handleGetJobUsage_1 = require("../../../handlers/system/readonly/handleGetJobUsage");
 const handleGetObjectVersionSource_1 = require("../../../handlers/system/readonly/handleGetObjectVersionSource");
 const handleGetObjectVersions_1 = require("../../../handlers/system/readonly/handleGetObjectVersions");
@@ -141,6 +142,10 @@ class ReadOnlyHandlersGroup extends BaseHandlerGroup_js_1.BaseHandlerGroup {
             {
                 toolDefinition: handleRenderAdobeXdp_1.TOOL_DEFINITION,
                 handler: (args) => (0, handleRenderAdobeXdp_1.handleRenderAdobeXdp)(this.context, args),
+            },
+            {
+                toolDefinition: handleGetIconImages_1.TOOL_DEFINITION,
+                handler: (args) => (0, handleGetIconImages_1.handleGetIconImages)(this.context, args),
             },
             {
                 toolDefinition: handleGetStandardText_1.TOOL_DEFINITION,
