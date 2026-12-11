@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetServiceBinding = handleGetServiceBinding;
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const utils_1 = require("../../../lib/utils");
 const serviceBindingPayloadUtils_1 = require("./serviceBindingPayloadUtils");
@@ -27,6 +29,9 @@ exports.TOOL_DEFINITION = {
     },
 };
 async function handleGetServiceBinding(context, args) {
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        return (0, cdsWrite_1.readCdsViaOData)(context.connection, 'SRVB', 'service_binding_name', args?.service_binding_name?.trim() ?? '', 'active', 'payload');
+    }
     const { connection, logger } = context;
     try {
         if (!args?.service_binding_name) {

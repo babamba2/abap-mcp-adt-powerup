@@ -5,6 +5,7 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { normalizeDynproData } from '../../../lib/normalizeDynproData';
 import {
@@ -12,6 +13,11 @@ import {
   runSyntaxCheck,
 } from '../../../lib/preCheckBeforeActivation';
 import { callDispatch } from '../../../lib/rfcBackend';
+import {
+  activateAfterWrite,
+  guardedWriteViaOData,
+  snapshotViaOData,
+} from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -88,27 +94,31 @@ export async function handleUpdateScreen(context: HandlerContext, params: any) {
   logger?.info(`Updating screen: ${programName}/${args.screen_number}`);
 
   let lockHandle: string | undefined;
+  // odata: no lock is held between calls; the write locks inside SAP
+  const odata = getSourceBackend() === 'odata';
 
   try {
     // Lock program
-    const lockResponse = await makeAdtRequestWithTimeout(
-      connection,
-      `${programUrl}?_action=LOCK&accessMode=MODIFY`,
-      'POST',
-      'default',
-      null,
-      undefined,
-      { Accept: ACCEPT_LOCK },
-    );
+    if (!odata) {
+      const lockResponse = await makeAdtRequestWithTimeout(
+        connection,
+        `${programUrl}?_action=LOCK&accessMode=MODIFY`,
+        'POST',
+        'default',
+        null,
+        undefined,
+        { Accept: ACCEPT_LOCK },
+      );
 
-    const parser = new XMLParser({
-      ignoreAttributes: false,
-      attributeNamePrefix: '',
-    });
-    const parsed = parser.parse(lockResponse.data || '');
-    lockHandle =
-      parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-      lockResponse.headers?.['x-sap-adt-lock-handle'];
+      const parser = new XMLParser({
+        ignoreAttributes: false,
+        attributeNamePrefix: '',
+      });
+      const parsed = parser.parse(lockResponse.data || '');
+      lockHandle =
+        parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+        lockResponse.headers?.['x-sap-adt-lock-handle'];
+    }
 
     // RPY_DYNPRO_INSERT runs with SUPPRESS_EXIST_CHECKS = 'X' and overwrites
     // the screen in place. No delete first: a delete that succeeds followed
@@ -119,12 +129,28 @@ export async function handleUpdateScreen(context: HandlerContext, params: any) {
       args.screen_number,
     );
 
-    await callDispatch(connection, 'DYNPRO_INSERT', {
-      program: programName,
-      dynpro: args.screen_number,
-      transport: args.transport_request ?? '',
-      dynpro_data: normalizedData,
-    });
+    const base = odata
+      ? await snapshotViaOData(connection, programName, 'DYNPRO', {
+          dynpro: args.screen_number,
+        })
+      : '';
+    if (odata) {
+      await guardedWriteViaOData(
+        connection,
+        'DYNPRO_INSERT',
+        programName,
+        { dynpro: args.screen_number, dynpro_data: normalizedData },
+        base,
+        { transport: args.transport_request, dynpro: args.screen_number },
+      );
+    } else {
+      await callDispatch(connection, 'DYNPRO_INSERT', {
+        program: programName,
+        dynpro: args.screen_number,
+        transport: args.transport_request ?? '',
+        dynpro_data: normalizedData,
+      });
+    }
 
     // Post-write syntax check on the parent program tree. Dynpros
     // have no standalone check — flow-logic errors surface as errors
@@ -152,7 +178,9 @@ export async function handleUpdateScreen(context: HandlerContext, params: any) {
     }
 
     // Activate
-    if (shouldActivate) {
+    if (shouldActivate && odata) {
+      await activateAfterWrite(connection, programName);
+    } else if (shouldActivate) {
       const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUrl}" adtcore:name="${programName}"/></adtcore:objectReferences>`;
       await makeAdtRequestWithTimeout(
         connection,

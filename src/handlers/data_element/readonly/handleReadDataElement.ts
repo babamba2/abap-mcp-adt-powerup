@@ -1,5 +1,8 @@
+import { isAdtAllowed } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
+import { readDdicViaBridge } from '../../../lib/ddicRead';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { callDdicDtelRead } from '../../../lib/rfcBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -39,6 +42,15 @@ export async function handleReadDataElement(
     if (!data_element_name)
       return return_error(new Error('data_element_name is required'));
 
+    if (!isAdtAllowed()) {
+      return await readDdicViaBridge(
+        connection,
+        callDdicDtelRead,
+        'data_element_name',
+        data_element_name,
+        version,
+      );
+    }
     const client = createAdtClient(connection, logger);
     const dataElementName = data_element_name.toUpperCase();
     const obj = client.getDataElement();

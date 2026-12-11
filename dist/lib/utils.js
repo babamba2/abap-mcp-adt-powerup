@@ -82,6 +82,7 @@ const node_crypto_1 = require("node:crypto");
 const mcp_abap_connection_1 = require("@babamba2/mcp-abap-connection");
 Object.defineProperty(exports, "getTimeout", { enumerable: true, get: function () { return mcp_abap_connection_1.getTimeout; } });
 Object.defineProperty(exports, "getTimeoutConfig", { enumerable: true, get: function () { return mcp_abap_connection_1.getTimeoutConfig; } });
+require("./adtBlock");
 const types_js_1 = require("@modelcontextprotocol/sdk/types.js");
 Object.defineProperty(exports, "ErrorCode", { enumerable: true, get: function () { return types_js_1.ErrorCode; } });
 Object.defineProperty(exports, "McpError", { enumerable: true, get: function () { return types_js_1.McpError; } });

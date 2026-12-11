@@ -4,6 +4,7 @@ exports.resolveSystemContext = resolveSystemContext;
 exports.getSystemContext = getSystemContext;
 exports.resetSystemContextCache = resetSystemContextCache;
 const mcp_abap_adt_clients_1 = require("@babamba2/mcp-abap-adt-clients");
+const adtBlock_1 = require("./adtBlock");
 const connectionEvents_1 = require("./connectionEvents");
 // Singleton cache is sufficient: one MCP session always maps to one SAP system.
 // For HTTP/SSE the cache is reset before each request as a safety measure.
@@ -57,6 +58,11 @@ async function resolveSystemContext(connection, overrides) {
     const responsible = process.env.SAP_RESPONSIBLE || process.env.SAP_USERNAME;
     if (masterSystem || responsible) {
         cached = { masterSystem, responsible, isLegacy };
+        return cached;
+    }
+    // SAP_SOURCE_BACKEND=odata: no ADT call, nothing to ask
+    if (!(0, adtBlock_1.isAdtAllowed)()) {
+        cached = { isLegacy };
         return cached;
     }
     // Cloud: try getSystemInformation API

@@ -5,8 +5,13 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDispatch } from '../../../lib/rfcBackend';
+import {
+  guardedWriteViaOData,
+  snapshotViaOData,
+} from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -79,33 +84,40 @@ export async function handleDeleteGuiStatus(
   logger?.info(`Deleting GUI status: ${programName}/${statusName}`);
 
   let lockHandle: string | undefined;
+  // odata: no lock is held between calls; the write locks inside SAP
+  const odata = getSourceBackend() === 'odata';
 
   try {
     // Lock program
-    const lockResponse = await makeAdtRequestWithTimeout(
-      connection,
-      `${programUrl}?_action=LOCK&accessMode=MODIFY`,
-      'POST',
-      'default',
-      null,
-      undefined,
-      { Accept: ACCEPT_LOCK },
-    );
+    if (!odata) {
+      const lockResponse = await makeAdtRequestWithTimeout(
+        connection,
+        `${programUrl}?_action=LOCK&accessMode=MODIFY`,
+        'POST',
+        'default',
+        null,
+        undefined,
+        { Accept: ACCEPT_LOCK },
+      );
 
-    const parser = new XMLParser({
-      ignoreAttributes: false,
-      attributeNamePrefix: '',
-    });
-    const parsed = parser.parse(lockResponse.data || '');
-    lockHandle =
-      parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-      lockResponse.headers?.['x-sap-adt-lock-handle'];
+      const parser = new XMLParser({
+        ignoreAttributes: false,
+        attributeNamePrefix: '',
+      });
+      const parsed = parser.parse(lockResponse.data || '');
+      lockHandle =
+        parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+        lockResponse.headers?.['x-sap-adt-lock-handle'];
+    }
 
     // Source-level delete: RS_CUA_DELETE (the FM behind the CUA_DELETE
     // dispatcher action) only removes the runtime load from RS38L_INCL,
     // it does NOT edit rsmpe_stat/rsmpe_titt/rsmpe_staf. To actually
     // remove a status from the source we fetch the current CUA, drop
     // the matching STA/TIT/SET rows, and CUA_WRITE the result back.
+    const base = odata
+      ? await snapshotViaOData(connection, programName, 'CUA')
+      : '';
     const { result: cuaResult } = await callDispatch(connection, 'CUA_FETCH', {
       program: programName,
     });
@@ -131,10 +143,21 @@ export async function handleDeleteGuiStatus(
       );
     }
 
-    await callDispatch(connection, 'CUA_WRITE', {
-      program: programName,
-      cua_data: JSON.stringify(cua),
-    });
+    if (odata) {
+      await guardedWriteViaOData(
+        connection,
+        'CUA_WRITE',
+        programName,
+        { cua_data: JSON.stringify(cua) },
+        base,
+        { transport: args.transport_request },
+      );
+    } else {
+      await callDispatch(connection, 'CUA_WRITE', {
+        program: programName,
+        cua_data: JSON.stringify(cua),
+      });
+    }
 
     // Unlock program
     if (lockHandle) {

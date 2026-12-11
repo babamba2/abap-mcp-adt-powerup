@@ -8,7 +8,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetProgram = handleGetProgram;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const sourceOutput_1 = require("../../../lib/sourceOutput");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -51,13 +53,22 @@ async function handleGetProgram(context, args) {
         if (!program_name) {
             return (0, utils_1.return_error)(new Error('program_name is required'));
         }
-        const client = (0, clients_1.createAdtClient)(connection, logger);
+        const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
         const programName = program_name.toUpperCase();
         logger?.info(`Reading program ${programName}, version: ${version}`);
         try {
-            // Read program using AdtClient
-            const programObject = client.getProgram();
-            const readResult = await programObject.read({ programName }, version);
+            const readResult = odata
+                ? {
+                    readResult: {
+                        data: (await (0, sourceBackend_1.readSource)(connection, 'PROG', programName, version))
+                            .source,
+                        status: 200,
+                        statusText: 'OK',
+                    },
+                }
+                : await (0, clients_1.createAdtClient)(connection, logger)
+                    .getProgram()
+                    .read({ programName }, version);
             if (!readResult || !readResult.readResult) {
                 throw new Error(`Program ${programName} not found`);
             }
@@ -93,7 +104,7 @@ async function handleGetProgram(context, args) {
             logger?.error(`Error reading program ${programName}: ${error?.message || error}`);
             // Parse error message
             let errorMessage = `Failed to read program: ${error.message || String(error)}`;
-            if (error.response?.status === 404) {
+            if (error.response?.status === 404 || (0, sourceBackend_1.isSourceNotFound)(error)) {
                 errorMessage = `Program ${programName} not found.`;
             }
             else if (error.response?.status === 423) {

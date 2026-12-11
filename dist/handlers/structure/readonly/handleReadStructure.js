@@ -2,7 +2,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleReadStructure = handleReadStructure;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const ddicRead_1 = require("../../../lib/ddicRead");
+const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'ReadStructure',
@@ -31,6 +34,9 @@ async function handleReadStructure(context, args) {
         const { structure_name, version = 'active' } = args;
         if (!structure_name)
             return (0, utils_1.return_error)(new Error('structure_name is required'));
+        if (!(0, adtBlock_1.isAdtAllowed)()) {
+            return await (0, ddicRead_1.readDdicViaBridge)(connection, rfcBackend_1.callDdicTablRead, 'structure_name', structure_name, version);
+        }
         const client = (0, clients_1.createAdtClient)(connection, logger);
         const structureName = structure_name.toUpperCase();
         const obj = client.getStructure();

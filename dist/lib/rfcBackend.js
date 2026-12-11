@@ -66,11 +66,31 @@ exports.callWlJobUsage = exports.callWlTcodeUsage = exports.callDdicDomaRead = e
 exports.getBackend = getBackend;
 exports.eccBridgePath = eccBridgePath;
 exports.eccBridgeVia = eccBridgeVia;
+const adtBlock_1 = require("./adtBlock");
+const connectionType_1 = require("./connectionType");
+const ddicDispatch_1 = require("./ddicDispatch");
 const odata = __importStar(require("./odataRfc"));
 const removedTransports_1 = require("./removedTransports");
 const soap = __importStar(require("./soapRfc"));
+/** SAP_SOURCE_BACKEND=odata means OData only: no SOAP RFC, no NCo RFC. */
+function assertODataOnly(rfcBackend) {
+    if ((0, adtBlock_1.getSourceBackend)() !== 'odata')
+        return;
+    const conflicts = [
+        ...(rfcBackend !== '' && rfcBackend !== 'odata'
+            ? [`SAP_RFC_BACKEND=${rfcBackend}`]
+            : []),
+        ...((0, connectionType_1.rfcConnectionTypeFromEnv)() ? ['SAP_CONNECTION_TYPE=nco'] : []),
+    ];
+    if (!conflicts.length)
+        return;
+    throw new Error(`SAP_SOURCE_BACKEND=odata allows OData only, but the profile also sets ${conflicts.join(' and ')}. ` +
+        'Set SAP_RFC_BACKEND=odata (or leave it unset) and remove SAP_CONNECTION_TYPE=nco. ' +
+        'Nothing is overridden and there is no fallback.');
+}
 function resolveBackend() {
     const v = (process.env.SAP_RFC_BACKEND ?? '').trim().toLowerCase();
+    assertODataOnly(v);
     // Empty / unset → default. Default flipped from 'soap' to 'odata' 2026-04-22.
     if (v === '')
         return 'odata';
@@ -130,6 +150,9 @@ function lazyDdic(name, fn) {
         const b = resolveBackend();
         if (b !== 'odata' && b !== 'nco')
             unsupportedDdic(name, b);
+        if ((0, ddicDispatch_1.ddicViaDispatch)() && ddicDispatch_1.dispatchDdic[name]) {
+            return ddicDispatch_1.dispatchDdic[name](...args);
+        }
         return fn()(...args);
     });
 }
@@ -140,6 +163,8 @@ function lazyDdic(name, fn) {
 function lazyDdicRead(name, odataFn, soapFn) {
     return ((...args) => {
         const b = resolveBackend();
+        if ((0, ddicDispatch_1.ddicViaDispatch)() && b === 'odata')
+            return ddicDispatch_1.dispatchDdic[name](...args);
         if (b === 'odata' || b === 'nco')
             return odataFn()(...args);
         if (b === 'soap')
@@ -172,9 +197,13 @@ function backendOrDefault() {
     }
 }
 function eccBridgePath() {
+    if ((0, ddicDispatch_1.ddicViaDispatch)())
+        return 's4-odata-dispatch';
     return backendOrDefault() === 'nco' ? 'ecc-nco-rfc' : 'ecc-odata-rfc';
 }
 function eccBridgeVia() {
+    if ((0, ddicDispatch_1.ddicViaDispatch)())
+        return 'OData Dispatch';
     return backendOrDefault() === 'nco' ? 'NCo RFC' : 'OData';
 }
 //# sourceMappingURL=rfcBackend.js.map

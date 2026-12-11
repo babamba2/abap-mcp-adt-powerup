@@ -6,6 +6,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { ddicViaDispatch, usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicTabl,
@@ -67,7 +68,7 @@ export async function handleDeleteTable(
 
     // ECC fallback — Delete doesn't need payload parsing so we can
     // route through the RFC path unchanged.
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       return handleDeleteTableEcc(context, tableName, transport_request);
     }
 
@@ -159,6 +160,8 @@ async function handleDeleteTableEcc(
     await callDdicTabl(connection, 'DELETE', {
       name: tableName,
       transport: transportRequest,
+      // DeleteTable must never drop a structure of the same name
+      ...(ddicViaDispatch() ? { payload_json: '{"expect":"TRANSP"}' } : {}),
     });
 
     logger?.info(`✅ DeleteTable (ECC) completed: ${tableName}`);

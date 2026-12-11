@@ -11,6 +11,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateDataElement = handleUpdateDataElement;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 const transportValidation_js_1 = require("../../../utils/transportValidation.js");
@@ -139,7 +140,7 @@ async function handleUpdateDataElement(context, args) {
         const typedArgs = args;
         const dataElementName = typedArgs.data_element_name.toUpperCase();
         // ECC fallback — see handleCreateDataElement.
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             return handleUpdateDataElementEcc(context, typedArgs, dataElementName);
         }
         logger?.info(`Starting data element update: ${dataElementName}`);
@@ -290,17 +291,26 @@ async function handleUpdateDataElementEcc(context, args, dataElementName) {
     const { connection, logger } = context;
     const shouldActivate = args.activate !== false;
     const typeKind = (args.type_kind || 'domain').toString();
-    if (typeKind !== 'domain') {
-        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `ECC UpdateDataElement fallback currently supports only type_kind='domain' (got '${typeKind}')`);
+    // helper limit, not an ADT need: DD04V codes for the refTo* kinds are not
+    // mapped. A domain and a built-in type are.
+    // built-in types: S/4 odata only; ECC keeps domain only
+    const builtIn = (0, ddicDispatch_1.ddicViaDispatch)() && typeKind === 'predefinedAbapType';
+    if (typeKind !== 'domain' && !builtIn) {
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `UpdateDataElement without ADT supports type_kind 'domain' (S/4 odata also 'predefinedAbapType'), got '${typeKind}'`);
     }
-    if (!args.type_name) {
-        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `ECC UpdateDataElement (type_kind='domain') requires type_name = domain name`);
+    if (!builtIn && !args.type_name) {
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `UpdateDataElement (type_kind='domain') requires type_name = domain name`);
     }
-    const domName = args.type_name.toUpperCase();
+    if (builtIn && (!args.data_type || args.length === undefined)) {
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `UpdateDataElement (type_kind='predefinedAbapType') requires data_type and length`);
+    }
+    const typeFields = builtIn
+        ? (0, ddicDispatch_1.builtInTypeFields)(args.data_type, args.length, args.decimals)
+        : { DOMNAME: args.type_name.toUpperCase() };
     const dd04v = {
         ROLLNAME: dataElementName,
         DDLANGUAGE: 'E',
-        DOMNAME: domName,
+        ...typeFields,
         HEADLEN: '55',
         SCRLEN1: '10',
         SCRLEN2: '20',
@@ -314,7 +324,10 @@ async function handleUpdateDataElementEcc(context, args, dataElementName) {
         SCRTEXT_M: args.field_label_medium || args.description || dataElementName,
         SCRTEXT_L: args.field_label_long || args.description || dataElementName,
     };
-    const payload_json = JSON.stringify({ dd04v });
+    // S/4 odata updates the current definition: send only what was passed
+    const payload_json = (0, ddicDispatch_1.ddicViaDispatch)()
+        ? (0, ddicDispatch_1.dataElementChangesPayload)(args, dataElementName, typeFields)
+        : JSON.stringify({ dd04v });
     try {
         logger?.info(`ECC: updating data element ${dataElementName} via ZMCP_ADT_DDIC_DTEL`);
         await (0, rfcBackend_1.callDdicDtel)(connection, 'UPDATE', {

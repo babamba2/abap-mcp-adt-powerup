@@ -17,7 +17,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleActivateObjects = handleActivateObjects;
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const localGroupActivation_1 = require("../../../lib/localGroupActivation");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'ActivateObjects',
@@ -53,6 +56,10 @@ exports.TOOL_DEFINITION = {
                     required: ['name'],
                 },
             },
+            transport_request: {
+                type: 'string',
+                description: 'SAP_SOURCE_BACKEND=odata only, CDS / RAP objects outside $ packages: the request that holds them.',
+            },
             preaudit: {
                 type: 'boolean',
                 description: 'Request pre-audit before activation. Default true.',
@@ -65,6 +72,63 @@ exports.TOOL_DEFINITION = {
         required: ['objects'],
     },
 };
+const ODATA_ACTIVATION_TYPES = {
+    'PROG/P': 'PROG',
+    PROG: 'PROG',
+    'PROG/I': 'INCL',
+    INCL: 'INCL',
+    'FUGR/FF': 'FUNC',
+    'FUGR/I': 'INCL',
+    FUNC: 'FUNC',
+};
+/** SAP_SOURCE_BACKEND=odata: one activation for programs, includes and FMs. */
+async function activateOverOData(context, objects, transport) {
+    const kinds = objects.map((o) => cdsWrite_1.ODATA_CDS_TYPES[(o.type ?? '').trim().toUpperCase()]);
+    if (kinds.some(Boolean)) {
+        if (!kinds.every(Boolean) || objects.some((o) => !o.name)) {
+            throw new Error('SAP_SOURCE_BACKEND=odata: activate CDS / RAP objects (by name and type) in their own call, apart from programs, includes and function modules. Nothing activated.');
+        }
+        const cds = objects.map((o, i) => ({
+            type: kinds[i],
+            name: o.name.toUpperCase(),
+        }));
+        const { result } = await (0, cdsWrite_1.activateCds)(context.connection, cds, transport);
+        return (0, utils_1.return_response)({
+            data: JSON.stringify({
+                success: true,
+                endpoint: 'odata',
+                objects_count: cds.length,
+                objects: cds.map((t) => ({ ...t, status: 'activated' })),
+                warnings: result.warnings.length ? result.warnings : undefined,
+            }, null, 2),
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config: {},
+        });
+    }
+    const targets = objects.map((o) => {
+        const type = ODATA_ACTIVATION_TYPES[(o.type ?? '').trim().toUpperCase()];
+        if (!type || !o.name) {
+            throw new Error(`SAP_SOURCE_BACKEND=odata activates programs, includes and function modules by name and type (got ${o.type || 'no type'} ${o.name || o.uri}). Nothing activated.`);
+        }
+        return { type, name: o.name.toUpperCase() };
+    });
+    const { message } = await (0, sourceWrite_1.activateViaOData)(context.connection, targets);
+    return (0, utils_1.return_response)({
+        data: JSON.stringify({
+            success: true,
+            endpoint: 'odata',
+            objects_count: targets.length,
+            objects: targets.map((t) => ({ ...t, status: 'activated' })),
+            message,
+        }, null, 2),
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config: {},
+    });
+}
 async function handleActivateObjects(context, args) {
     const { connection, logger } = context;
     try {
@@ -77,6 +141,9 @@ async function handleActivateObjects(context, args) {
             if (!obj?.name && !obj?.uri) {
                 return (0, utils_1.return_error)(new Error('Each object must carry at least "name" (or "uri")'));
             }
+        }
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            return await activateOverOData(context, args.objects, args.transport_request);
         }
         const inputs = args.objects.map((o) => ({
             name: o.name,

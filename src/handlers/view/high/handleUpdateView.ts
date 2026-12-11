@@ -5,6 +5,8 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { saveCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -52,6 +54,15 @@ interface UpdateViewArgs {
 }
 
 export async function handleUpdateView(context: HandlerContext, params: any) {
+  if (getSourceBackend() === 'odata') {
+    return saveCdsViaOData(context.connection, {
+      type: 'DDLS',
+      name: params?.view_name,
+      source: params?.ddl_source,
+      transport: params?.transport_request,
+      activate: params?.activate === true,
+    });
+  }
   const { connection, logger } = context;
   const args: UpdateViewArgs = params;
 

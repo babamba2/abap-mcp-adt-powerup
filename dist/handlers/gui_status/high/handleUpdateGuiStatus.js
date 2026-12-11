@@ -8,8 +8,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateGuiStatus = handleUpdateGuiStatus;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const cuaSchema_1 = require("../../../lib/cuaSchema");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 const ACCEPT_LOCK = 'application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result;q=0.8, application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result2;q=0.9';
 exports.TOOL_DEFINITION = {
@@ -83,33 +85,50 @@ async function handleUpdateGuiStatus(context, params) {
     const shouldActivate = args.activate === true;
     logger?.info(`Updating GUI status data: ${programName}`);
     let lockHandle;
+    // odata: no lock is held between calls; the write locks inside SAP
+    const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
     try {
         // Lock program
-        const lockResponse = await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=LOCK&accessMode=MODIFY`, 'POST', 'default', null, undefined, { Accept: ACCEPT_LOCK });
-        const parser = new fast_xml_parser_1.XMLParser({
-            ignoreAttributes: false,
-            attributeNamePrefix: '',
-        });
-        const parsed = parser.parse(lockResponse.data || '');
-        lockHandle =
-            parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-                lockResponse.headers?.['x-sap-adt-lock-handle'];
-        if (!lockHandle) {
-            throw new Error(`Failed to obtain lock handle for program ${programName}`);
+        if (!odata) {
+            const lockResponse = await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=LOCK&accessMode=MODIFY`, 'POST', 'default', null, undefined, { Accept: ACCEPT_LOCK });
+            const parser = new fast_xml_parser_1.XMLParser({
+                ignoreAttributes: false,
+                attributeNamePrefix: '',
+            });
+            const parsed = parser.parse(lockResponse.data || '');
+            lockHandle =
+                parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+                    lockResponse.headers?.['x-sap-adt-lock-handle'];
+            if (!lockHandle) {
+                throw new Error(`Failed to obtain lock handle for program ${programName}`);
+            }
         }
+        const base = odata
+            ? await (0, sourceWrite_1.snapshotViaOData)(connection, programName, 'CUA')
+            : '';
         // Write CUA data via RFC. ABAP expects a single JSON string; we
         // serialize the normalized object ourselves so field ordering /
         // casing are consistent and a structured input object works the
         // same as a raw JSON string.
-        await (0, rfcBackend_1.callDispatch)(connection, 'CUA_WRITE', {
-            program: programName,
-            cua_data: (0, cuaSchema_1.serializeCuaForRfc)(cuaObject),
-        });
+        if (odata) {
+            await (0, sourceWrite_1.guardedWriteViaOData)(connection, 'CUA_WRITE', programName, { cua_data: (0, cuaSchema_1.serializeCuaForRfc)(cuaObject) }, base, { transport: args.transport_request });
+        }
+        else {
+            await (0, rfcBackend_1.callDispatch)(connection, 'CUA_WRITE', {
+                program: programName,
+                cua_data: (0, cuaSchema_1.serializeCuaForRfc)(cuaObject),
+            });
+        }
         // Unlock program
-        await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`, 'POST', 'default');
-        lockHandle = undefined;
+        if (lockHandle) {
+            await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`, 'POST', 'default');
+            lockHandle = undefined;
+        }
         // Activate if requested
-        if (shouldActivate) {
+        if (shouldActivate && odata) {
+            await (0, sourceWrite_1.activateAfterWrite)(connection, programName);
+        }
+        else if (shouldActivate) {
             const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUrl}" adtcore:name="${programName}"/></adtcore:objectReferences>`;
             await (0, utils_1.makeAdtRequestWithTimeout)(connection, '/sap/bc/adt/activation', 'POST', 'long', activationXml, { method: 'activate', preauditRequested: 'true' }, {
                 'Content-Type': 'application/vnd.sap.adt.activation.request+xml; charset=utf-8',

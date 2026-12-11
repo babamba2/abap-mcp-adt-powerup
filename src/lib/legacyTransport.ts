@@ -143,6 +143,9 @@ export async function readTableViaSoap(
   });
 }
 
+/** Table reader: SOAP RFC_READ_TABLE, or rows fetched another way. */
+type TableReader = typeof readTableViaSoap;
+
 /** Request numbers per E07T read, so the WHERE clause stays small. */
 const TEXT_CHUNK = 100;
 
@@ -150,11 +153,12 @@ const TEXT_CHUNK = 100;
 async function readTexts(
   connection: IAbapConnection,
   numbers: string[],
+  read: TableReader,
 ): Promise<(nr: string) => string | undefined> {
   const texts: Record<string, string>[] = [];
   for (let i = 0; i < numbers.length; i += TEXT_CHUNK) {
     texts.push(
-      ...(await readTableViaSoap(
+      ...(await read(
         connection,
         'E07T',
         ['TRKORR', 'LANGU', 'AS4TEXT'],
@@ -187,9 +191,10 @@ export async function readTransportLegacy(
   trNumber: string,
   includeObjects: boolean,
   includeTasks: boolean,
+  read: TableReader = readTableViaSoap,
 ) {
   const nr = trNumber.toUpperCase();
-  const headers = await readTableViaSoap(
+  const headers = await read(
     connection,
     'E070',
     [
@@ -209,11 +214,11 @@ export async function readTransportLegacy(
   const tasks = headers.filter((h) => h.STRKORR === nr);
   const numbers = [nr, ...tasks.map((t) => t.TRKORR)];
 
-  const textOf = await readTexts(connection, numbers);
+  const textOf = await readTexts(connection, numbers, read);
 
   let objects: LegacyObject[] = [];
   if (includeObjects || includeTasks) {
-    const rows = await readTableViaSoap(
+    const rows = await read(
       connection,
       'E071',
       ['TRKORR', 'AS4POS', 'PGMID', 'OBJECT', 'LOCKFLAG', 'OBJ_NAME'],
@@ -280,11 +285,12 @@ export async function listTransportsLegacy(
   connection: IAbapConnection,
   user: string,
   modifiableOnly: boolean,
+  read: TableReader = readTableViaSoap,
 ) {
   const status = modifiableOnly
     ? ` AND ( TRSTATUS = 'D' OR TRSTATUS = 'L' )`
     : '';
-  const rows = await readTableViaSoap(
+  const rows = await read(
     connection,
     'E070',
     ['TRKORR', 'TRFUNCTION', 'TRSTATUS', 'TARSYSTEM', 'AS4USER'],
@@ -293,6 +299,7 @@ export async function listTransportsLegacy(
   const textOf = await readTexts(
     connection,
     rows.map((r) => r.TRKORR),
+    read,
   );
   return rows
     .map((r) => ({

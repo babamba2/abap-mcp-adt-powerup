@@ -3,6 +3,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { ddicViaDispatch, usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicTabl,
@@ -58,7 +59,7 @@ export async function handleDeleteStructure(
 
     // ECC: no /sap/bc/adt/ddic/structures endpoint. A structure is a TABL
     // object in the DDIC, so ZMCP_ADT_DDIC_TABL DELETE removes it.
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       try {
         logger?.info(
           `ECC: deleting structure ${structureName} via ZMCP_ADT_DDIC_TABL`,
@@ -66,6 +67,7 @@ export async function handleDeleteStructure(
         await callDdicTabl(connection, 'DELETE', {
           name: structureName,
           transport: transport_request,
+          ...(ddicViaDispatch() ? { payload_json: '{"expect":"INTTAB"}' } : {}),
         });
         return return_response({
           data: JSON.stringify(

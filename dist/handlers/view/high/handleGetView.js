@@ -8,7 +8,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetView = handleGetView;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'GetView',
@@ -43,6 +45,9 @@ async function handleGetView(context, args) {
         // Validation
         if (!view_name) {
             return (0, utils_1.return_error)(new Error('view_name is required'));
+        }
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            return await (0, sourceBackend_1.odataObjectAnswer)(connection, 'DDLS', 'view_name', view_name, version, 'view_data');
         }
         const client = (0, clients_1.createAdtClient)(connection, logger);
         const viewName = view_name.toUpperCase();

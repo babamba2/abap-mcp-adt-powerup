@@ -6,6 +6,8 @@ import type {
   BehaviorDefinitionImplementationType,
   IBehaviorDefinitionConfig,
 } from '@babamba2/mcp-abap-adt-clients';
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { createCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -73,6 +75,26 @@ export async function handleCreateBehaviorDefinition(
   context: HandlerContext,
   params: any,
 ) {
+  if (getSourceBackend() === 'odata') {
+    // SAP names a behavior definition after its root entity
+    const root = params?.root_entity?.toUpperCase();
+    if (root && root !== params?.name?.toUpperCase()) {
+      return return_error(
+        new Error(
+          `root_entity ${root} differs from name ${params?.name}: a behavior definition is named after its root entity. Nothing changed.`,
+        ),
+      );
+    }
+    return createCdsViaOData(context.connection, {
+      type: 'BDEF',
+      name: params?.name,
+      packageName: params?.package_name,
+      transport: params?.transport_request,
+      description: params?.description,
+      implementationType: params?.implementation_type,
+      activate: params?.activate !== false,
+    });
+  }
   const { connection, logger } = context;
   const args: CreateBehaviorDefinitionArgs = params;
 

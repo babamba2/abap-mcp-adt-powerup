@@ -9,7 +9,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetScreensList = handleGetScreensList;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'GetScreensList',
@@ -38,6 +40,18 @@ async function handleGetScreensList(context, args) {
         }
         const programName = program_name.toUpperCase();
         logger?.info(`Listing screens for program: ${programName}`);
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            const list = await (0, sourceBackend_1.listScreenNumbers)(connection, programName);
+            return (0, utils_1.return_response)({
+                data: JSON.stringify({
+                    success: true,
+                    program_name: programName,
+                    total_screens: list.screens.length,
+                    screens: list.screens.map((n) => ({ screen_number: n })),
+                    ...(list.truncated ? { truncated: true } : {}),
+                }, null, 2),
+            });
+        }
         const client = (0, clients_1.createAdtClient)(connection, logger);
         const response = await client
             .getUtils()
@@ -88,7 +102,7 @@ async function handleGetScreensList(context, args) {
     }
     catch (error) {
         let errorMessage = error instanceof Error ? error.message : String(error);
-        if (error.response?.status === 404) {
+        if (error.response?.status === 404 || (0, sourceBackend_1.isSourceNotFound)(error)) {
             errorMessage = `Program ${args?.program_name} not found.`;
         }
         logger?.error(`Error listing screens: ${errorMessage}`);

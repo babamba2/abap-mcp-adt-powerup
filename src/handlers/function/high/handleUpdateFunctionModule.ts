@@ -7,12 +7,14 @@
  * Workflow: validate -> lock -> update -> check -> unlock -> (activate)
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   assertNoCheckErrors,
   runSyntaxCheck,
 } from '../../../lib/preCheckBeforeActivation';
+import { saveViaOData } from '../../../lib/sourceWrite';
 import { return_error, return_response } from '../../../lib/utils';
 
 export const TOOL_DEFINITION = {
@@ -102,6 +104,33 @@ export async function handleUpdateFunctionModule(
     );
 
     try {
+      if (getSourceBackend() === 'odata') {
+        const saved = await saveViaOData(connection, {
+          type: 'FUNC',
+          name: functionModuleName,
+          functionGroup: functionGroupName,
+          source: args.source_code,
+          transport: args.transport_request,
+          activate: args.activate === true,
+          baseHash: (args as any).base_sha256,
+        });
+        return return_response({
+          data: JSON.stringify(
+            {
+              ...saved,
+              function_module_name: functionModuleName,
+              function_group_name: functionGroupName,
+            },
+            null,
+            2,
+          ),
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config: {} as any,
+        });
+      }
+
       const client = createAdtClient(connection);
       const shouldActivate = args.activate === true;
       // Default to 'local' when caller omits transport_request — consistent with

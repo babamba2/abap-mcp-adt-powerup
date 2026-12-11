@@ -3,6 +3,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDdicTablRead, eccBridgePath } from '../../../lib/rfcBackend';
 import {
@@ -57,7 +58,7 @@ export async function handleGetStructure(
     // ECC fallback — standard /sap/bc/adt/ddic/tables endpoint is missing
     // on legacy kernels. The same bridge FM (ZMCP_ADT_DDIC_TABL_READ)
     // handles both transparent tables and structures (TABCLASS branch).
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       logger?.info(
         `[ECC bridge] GetStructure ${structureName}, version: ${version}`,
       );

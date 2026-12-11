@@ -4,10 +4,12 @@ exports.TOOL_DEFINITION = void 0;
 exports.titleLanguages = titleLanguages;
 exports.pickProgramTitle = pickProgramTitle;
 exports.handleSearchObject = handleSearchObject;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
 const getObjectsListCache_1 = require("../../../lib/getObjectsListCache");
 const legacyTableRead_1 = require("../../../lib/legacyTableRead");
 const sapLanguage_1 = require("../../../lib/sapLanguage");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const utils_1 = require("../../../lib/utils");
 const xmlEntities_1 = require("../../../lib/xmlEntities");
 const handleGetSqlQuery_1 = require("../../system/readonly/handleGetSqlQuery");
@@ -156,6 +158,23 @@ async function handleSearchObject(context, args) {
             throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, 'object_name is required');
         }
         const maxResults = args.maxResults || DEFAULT_MAX_RESULTS;
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            const found = await (0, sourceBackend_1.searchSource)(connection, object_name, object_type, maxResults);
+            if (!found.results.length)
+                return { isError: false, content: [] };
+            return {
+                isError: false,
+                content: [
+                    {
+                        type: 'text',
+                        text: JSON.stringify({
+                            results: found.results,
+                            ...(found.truncated ? { truncated: true } : {}),
+                        }),
+                    },
+                ],
+            };
+        }
         const client = (0, clients_1.createAdtClient)(connection, logger);
         const utils = client.getUtils();
         const searchParams = {

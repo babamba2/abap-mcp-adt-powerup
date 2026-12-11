@@ -14,6 +14,7 @@ exports.normalizeTableTypeArgs = normalizeTableTypeArgs;
 exports.buildEccTableTypePayload = buildEccTableTypePayload;
 exports.handleCreateTableType = handleCreateTableType;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -174,7 +175,7 @@ async function handleCreateTableType(context, args) {
         if (args.package_name.toUpperCase() !== '$TMP' && !args.transport_request) {
             throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `Package ${args.package_name} is transportable — pass transport_request.`);
         }
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             const payload = buildEccTableTypePayload(args);
             logger?.info(`ECC: creating table type ${n.name} via ZMCP_ADT_DDIC_TTYP`);
             await (0, rfcBackend_1.callDdicTtyp)(connection, 'CREATE', {

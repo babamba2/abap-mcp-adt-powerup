@@ -7,12 +7,14 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   listTransportsLegacy,
   needsLegacyTransportRead,
 } from '../../../lib/legacyTransport';
+import { readCtsTables } from '../../../lib/sourceBackend';
 import { getSystemContext } from '../../../lib/systemContext';
 import { return_error } from '../../../lib/utils';
 
@@ -142,7 +144,21 @@ export async function handleListTransports(
     );
 
     let transports: TransportEntry[];
-    if (needsLegacyTransportRead()) {
+    let truncated = false;
+    if (getSourceBackend() === 'odata') {
+      const cts = await readCtsTables(connection, {
+        action: 'TRANSPORTS',
+        user: user.toUpperCase(),
+        modifiable: modifiableOnly,
+      });
+      truncated = cts.truncated;
+      transports = await listTransportsLegacy(
+        connection,
+        user,
+        modifiableOnly,
+        cts.read,
+      );
+    } else if (needsLegacyTransportRead()) {
       // BASIS < 7.40: no ADT transport organizer (the list URL answers an
       // empty body, which parsed to 0 transports) — read E070 instead.
       transports = await listTransportsLegacy(connection, user, modifiableOnly);
@@ -167,6 +183,7 @@ export async function handleListTransports(
               success: true,
               count: transports.length,
               transports,
+              ...(truncated ? { truncated: true } : {}),
             },
             null,
             2,

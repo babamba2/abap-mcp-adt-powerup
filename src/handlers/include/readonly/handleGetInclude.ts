@@ -1,5 +1,7 @@
 import * as z from 'zod';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { readSource } from '../../../lib/sourceBackend';
 import {
   isFileOutput,
   OUTPUT_PARAM_DESCRIPTION,
@@ -41,13 +43,12 @@ export async function handleGetInclude(context: HandlerContext, args: any) {
     }
     const url = `/sap/bc/adt/programs/includes/${encodeSapObjectName(args.include_name)}/source/main`;
     logger?.info(`Fetching include: ${args.include_name}`);
-    const response = await makeAdtRequestWithTimeout(
-      connection,
-      url,
-      'GET',
-      'default',
-    );
-    const plainText = response.data;
+    const plainText =
+      getSourceBackend() === 'odata'
+        ? (await readSource(connection, 'INCL', String(args.include_name)))
+            .source
+        : (await makeAdtRequestWithTimeout(connection, url, 'GET', 'default'))
+            .data;
     if (args.filePath) {
       writeResultToFile(plainText, args.filePath);
     }

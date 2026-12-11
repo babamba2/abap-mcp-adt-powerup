@@ -1,3 +1,5 @@
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { createSrvbViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { return_error, return_response } from '../../../lib/utils';
@@ -93,6 +95,9 @@ export async function handleCreateServiceBinding(
   context: HandlerContext,
   args: CreateServiceBindingArgs,
 ) {
+  if (getSourceBackend() === 'odata') {
+    return createSrvbViaOData(context.connection, args);
+  }
   const { connection, logger } = context;
 
   try {

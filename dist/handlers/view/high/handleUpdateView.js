@@ -8,6 +8,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateView = handleUpdateView;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const utils_1 = require("../../../lib/utils");
@@ -36,6 +38,15 @@ exports.TOOL_DEFINITION = {
     },
 };
 async function handleUpdateView(context, params) {
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        return (0, cdsWrite_1.saveCdsViaOData)(context.connection, {
+            type: 'DDLS',
+            name: params?.view_name,
+            source: params?.ddl_source,
+            transport: params?.transport_request,
+            activate: params?.activate === true,
+        });
+    }
     const { connection, logger } = context;
     const args = params;
     if (!args.view_name || !args.ddl_source) {

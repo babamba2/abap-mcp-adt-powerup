@@ -8,6 +8,12 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import {
+  builtInTypeFields,
+  dataElementChangesPayload,
+  ddicViaDispatch,
+  usesDdicBridge,
+} from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicActivate,
@@ -186,7 +192,7 @@ export async function handleUpdateDataElement(
     const dataElementName = typedArgs.data_element_name.toUpperCase();
 
     // ECC fallback — see handleCreateDataElement.
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       return handleUpdateDataElementEcc(context, typedArgs, dataElementName);
     }
 
@@ -384,25 +390,41 @@ async function handleUpdateDataElementEcc(
   const shouldActivate = args.activate !== false;
   const typeKind = (args.type_kind || 'domain').toString();
 
-  if (typeKind !== 'domain') {
+  // helper limit, not an ADT need: DD04V codes for the refTo* kinds are not
+  // mapped. A domain and a built-in type are.
+  // built-in types: S/4 odata only; ECC keeps domain only
+  const builtIn = ddicViaDispatch() && typeKind === 'predefinedAbapType';
+  if (typeKind !== 'domain' && !builtIn) {
     throw new McpError(
       ErrorCode.InvalidParams,
-      `ECC UpdateDataElement fallback currently supports only type_kind='domain' (got '${typeKind}')`,
+      `UpdateDataElement without ADT supports type_kind 'domain' (S/4 odata also 'predefinedAbapType'), got '${typeKind}'`,
     );
   }
-  if (!args.type_name) {
+  if (!builtIn && !args.type_name) {
     throw new McpError(
       ErrorCode.InvalidParams,
-      `ECC UpdateDataElement (type_kind='domain') requires type_name = domain name`,
+      `UpdateDataElement (type_kind='domain') requires type_name = domain name`,
+    );
+  }
+  if (builtIn && (!args.data_type || args.length === undefined)) {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      `UpdateDataElement (type_kind='predefinedAbapType') requires data_type and length`,
     );
   }
 
-  const domName = args.type_name.toUpperCase();
+  const typeFields: Record<string, string> = builtIn
+    ? builtInTypeFields(
+        args.data_type as string,
+        args.length as number,
+        args.decimals,
+      )
+    : { DOMNAME: (args.type_name as string).toUpperCase() };
 
   const dd04v: Record<string, string> = {
     ROLLNAME: dataElementName,
     DDLANGUAGE: 'E',
-    DOMNAME: domName,
+    ...typeFields,
     HEADLEN: '55',
     SCRLEN1: '10',
     SCRLEN2: '20',
@@ -418,7 +440,10 @@ async function handleUpdateDataElementEcc(
     SCRTEXT_L: args.field_label_long || args.description || dataElementName,
   };
 
-  const payload_json = JSON.stringify({ dd04v });
+  // S/4 odata updates the current definition: send only what was passed
+  const payload_json = ddicViaDispatch()
+    ? dataElementChangesPayload(args, dataElementName, typeFields)
+    : JSON.stringify({ dd04v });
 
   try {
     logger?.info(

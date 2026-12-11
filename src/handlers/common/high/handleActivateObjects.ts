@@ -14,11 +14,14 @@
  * inline activation paths are untouched.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { activateCds, ODATA_CDS_TYPES } from '../../../lib/cdsWrite';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   type ActivationObjectInput,
   activateObjectsLocal,
 } from '../../../lib/localGroupActivation';
+import { activateViaOData, type WritableType } from '../../../lib/sourceWrite';
 import {
   extractAdtErrorMessage,
   return_error,
@@ -64,6 +67,11 @@ export const TOOL_DEFINITION = {
           required: ['name'],
         },
       },
+      transport_request: {
+        type: 'string',
+        description:
+          'SAP_SOURCE_BACKEND=odata only, CDS / RAP objects outside $ packages: the request that holds them.',
+      },
       preaudit: {
         type: 'boolean',
         description: 'Request pre-audit before activation. Default true.',
@@ -86,7 +94,85 @@ interface ActivateObjectsArgs {
     parent_name?: string;
   }>;
   preaudit?: boolean;
+  transport_request?: string;
   run_timeout_ms?: number;
+}
+
+const ODATA_ACTIVATION_TYPES: Record<string, WritableType> = {
+  'PROG/P': 'PROG',
+  PROG: 'PROG',
+  'PROG/I': 'INCL',
+  INCL: 'INCL',
+  'FUGR/FF': 'FUNC',
+  'FUGR/I': 'INCL',
+  FUNC: 'FUNC',
+};
+
+/** SAP_SOURCE_BACKEND=odata: one activation for programs, includes and FMs. */
+async function activateOverOData(
+  context: HandlerContext,
+  objects: ActivateObjectsArgs['objects'],
+  transport?: string,
+) {
+  const kinds = objects.map(
+    (o) => ODATA_CDS_TYPES[(o.type ?? '').trim().toUpperCase()],
+  );
+  if (kinds.some(Boolean)) {
+    if (!kinds.every(Boolean) || objects.some((o) => !o.name)) {
+      throw new Error(
+        'SAP_SOURCE_BACKEND=odata: activate CDS / RAP objects (by name and type) in their own call, apart from programs, includes and function modules. Nothing activated.',
+      );
+    }
+    const cds = objects.map((o, i) => ({
+      type: kinds[i],
+      name: o.name.toUpperCase(),
+    }));
+    const { result } = await activateCds(context.connection, cds, transport);
+    return return_response({
+      data: JSON.stringify(
+        {
+          success: true,
+          endpoint: 'odata',
+          objects_count: cds.length,
+          objects: cds.map((t) => ({ ...t, status: 'activated' })),
+          warnings: result.warnings.length ? result.warnings : undefined,
+        },
+        null,
+        2,
+      ),
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config: {} as any,
+    });
+  }
+  const targets = objects.map((o) => {
+    const type = ODATA_ACTIVATION_TYPES[(o.type ?? '').trim().toUpperCase()];
+    if (!type || !o.name) {
+      throw new Error(
+        `SAP_SOURCE_BACKEND=odata activates programs, includes and function modules by name and type (got ${o.type || 'no type'} ${o.name || o.uri}). Nothing activated.`,
+      );
+    }
+    return { type, name: o.name.toUpperCase() };
+  });
+  const { message } = await activateViaOData(context.connection, targets);
+  return return_response({
+    data: JSON.stringify(
+      {
+        success: true,
+        endpoint: 'odata',
+        objects_count: targets.length,
+        objects: targets.map((t) => ({ ...t, status: 'activated' })),
+        message,
+      },
+      null,
+      2,
+    ),
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config: {} as any,
+  });
 }
 
 export async function handleActivateObjects(
@@ -113,6 +199,14 @@ export async function handleActivateObjects(
           new Error('Each object must carry at least "name" (or "uri")'),
         );
       }
+    }
+
+    if (getSourceBackend() === 'odata') {
+      return await activateOverOData(
+        context,
+        args.objects,
+        args.transport_request,
+      );
     }
 
     const inputs: ActivationObjectInput[] = args.objects.map((o) => ({

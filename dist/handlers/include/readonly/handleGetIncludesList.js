@@ -2,9 +2,12 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetIncludesList = handleGetIncludesList;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const utils_1 = require("../../../lib/utils");
 const writeResultToFile_1 = require("../../../lib/writeResultToFile");
+const handleGetProgFullCode_1 = require("../../program/readonly/handleGetProgFullCode");
 exports.TOOL_DEFINITION = {
     name: 'GetIncludesList',
     available_in: ['onprem', 'cloud', 'legacy'],
@@ -132,6 +135,9 @@ async function handleGetIncludesList(context, args) {
         const parentName = object_name.toUpperCase();
         const parentType = object_type;
         logger?.info(`Starting includes discovery for ${parentName} (${parentType}), detailed=${isDetailed}`);
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            return await includesViaDispatcher(context, args);
+        }
         // Create AdtClient and get utilities
         const client = (0, clients_1.createAdtClient)(connection, logger);
         const utils = client.getUtils();
@@ -210,5 +216,67 @@ async function handleGetIncludesList(context, args) {
         logger?.error(`Error getting includes list: ${error instanceof Error ? error.message : String(error)}`);
         return (0, utils_1.return_error)(error instanceof Error ? error : new Error(String(error)));
     }
+}
+/**
+ * The SAP side cannot list the includes of an include, so follow the INCLUDE
+ * statements of the sources (depth-first, the root itself not listed).
+ */
+async function followIncludes(context, root) {
+    const seen = new Set();
+    async function visit(name) {
+        seen.add(name);
+        let source;
+        try {
+            source = (await (0, sourceBackend_1.readSource)(context.connection, 'INCL', name)).source;
+        }
+        catch (error) {
+            // a missing nested include stays listed; the root must exist
+            if (seen.size > 1 && (0, sourceBackend_1.isSourceNotFound)(error))
+                return;
+            throw error;
+        }
+        for (const nested of (0, handleGetProgFullCode_1.findIncludes)(source)) {
+            if (!seen.has(nested))
+                await visit(nested);
+        }
+    }
+    await visit(root.toUpperCase());
+    return [...seen].slice(1);
+}
+/** Same answers as the ADT path; there is no node structure to report. */
+async function includesViaDispatcher(context, args) {
+    const { object_name, object_type, detailed, filePath } = args;
+    const type = object_type.toUpperCase();
+    if (type === 'CLAS/OC') {
+        throw new Error('SAP_SOURCE_BACKEND=odata lists includes of programs and function groups only.');
+    }
+    const includes = type === 'PROG/I'
+        ? await followIncludes(context, object_name)
+        : await (0, sourceBackend_1.listIncludes)(context.connection, type === 'FUGR' ? 'FUGR' : 'PROG', object_name);
+    if (!includes.length) {
+        return {
+            isError: false,
+            content: [
+                {
+                    type: 'text',
+                    text: `No includes found in ${object_type} '${object_name}'.`,
+                },
+            ],
+        };
+    }
+    const text = detailed
+        ? JSON.stringify({
+            object_name,
+            object_type,
+            detailed: true,
+            total_includes: includes.length,
+            includes,
+        }, null, 2)
+        : includes.join('\n');
+    const result = { isError: false, content: [{ type: 'text', text }] };
+    if (filePath) {
+        (0, writeResultToFile_1.writeResultToFile)(detailed ? JSON.stringify(result, null, 2) : text, filePath);
+    }
+    return result;
 }
 //# sourceMappingURL=handleGetIncludesList.js.map

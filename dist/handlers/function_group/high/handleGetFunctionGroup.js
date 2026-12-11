@@ -8,7 +8,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetFunctionGroup = handleGetFunctionGroup;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'GetFunctionGroup',
@@ -44,13 +46,22 @@ async function handleGetFunctionGroup(context, args) {
         if (!function_group_name) {
             return (0, utils_1.return_error)(new Error('function_group_name is required'));
         }
-        const client = (0, clients_1.createAdtClient)(connection, logger);
+        const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
         const functionGroupName = function_group_name.toUpperCase();
         logger?.info(`Reading function group ${functionGroupName}, version: ${version}`);
         try {
-            // Read function group using AdtClient
-            const functionGroupObject = client.getFunctionGroup();
-            const readResult = await functionGroupObject.read({ functionGroupName }, version);
+            // odata: name, description and package (no ADT metadata XML, no version)
+            const readResult = odata
+                ? {
+                    readResult: {
+                        data: await (0, sourceBackend_1.readFunctionGroup)(connection, functionGroupName),
+                        status: 200,
+                        statusText: 'OK',
+                    },
+                }
+                : await (0, clients_1.createAdtClient)(connection, logger)
+                    .getFunctionGroup()
+                    .read({ functionGroupName }, version);
             if (!readResult || !readResult.readResult) {
                 throw new Error(`FunctionGroup ${functionGroupName} not found`);
             }
@@ -74,7 +85,7 @@ async function handleGetFunctionGroup(context, args) {
             logger?.error(`Error reading function group ${functionGroupName}: ${error?.message || error}`);
             // Parse error message
             let errorMessage = `Failed to read function group: ${error.message || String(error)}`;
-            if (error.response?.status === 404) {
+            if (error.response?.status === 404 || (0, sourceBackend_1.isSourceNotFound)(error)) {
                 errorMessage = `FunctionGroup ${functionGroupName} not found.`;
             }
             else if (error.response?.status === 423) {

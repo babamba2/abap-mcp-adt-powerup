@@ -36,6 +36,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetInclude = handleGetInclude;
 const z = __importStar(require("zod"));
+const adtBlock_1 = require("../../../lib/adtBlock");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const sourceOutput_1 = require("../../../lib/sourceOutput");
 const utils_1 = require("../../../lib/utils");
 const writeResultToFile_1 = require("../../../lib/writeResultToFile");
@@ -63,8 +65,11 @@ async function handleGetInclude(context, args) {
         }
         const url = `/sap/bc/adt/programs/includes/${(0, utils_1.encodeSapObjectName)(args.include_name)}/source/main`;
         logger?.info(`Fetching include: ${args.include_name}`);
-        const response = await (0, utils_1.makeAdtRequestWithTimeout)(connection, url, 'GET', 'default');
-        const plainText = response.data;
+        const plainText = (0, adtBlock_1.getSourceBackend)() === 'odata'
+            ? (await (0, sourceBackend_1.readSource)(connection, 'INCL', String(args.include_name)))
+                .source
+            : (await (0, utils_1.makeAdtRequestWithTimeout)(connection, url, 'GET', 'default'))
+                .data;
         if (args.filePath) {
             (0, writeResultToFile_1.writeResultToFile)(plainText, args.filePath);
         }

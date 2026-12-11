@@ -6,7 +6,9 @@ exports.nextFeedCursor = nextFeedCursor;
 exports.pageFeedBack = pageFeedBack;
 exports.handleRuntimeListDumps = handleRuntimeListDumps;
 const mcp_abap_adt_clients_1 = require("@babamba2/mcp-abap-adt-clients");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const legacyDumps_1 = require("../../../lib/legacyDumps");
+const sourceDiag_1 = require("../../../lib/sourceDiag");
 const utils_1 = require("../../../lib/utils");
 const runtimePayloadParser_1 = require("./runtimePayloadParser");
 exports.TOOL_DEFINITION = {
@@ -160,6 +162,20 @@ async function pageFeedBack(first, dateFrom, fetchPage, maxPages = 20) {
 async function handleRuntimeListDumps(context, args) {
     const { connection, logger } = context;
     try {
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            if (args?.skip) {
+                throw new Error('SAP_SOURCE_BACKEND=odata: skip is not supported; narrow date_from / date_to / user instead.');
+            }
+            const list = await (0, sourceDiag_1.odataListDumps)(connection, {
+                from: args?.date_from,
+                to: args?.date_to,
+                user: args?.user,
+                maxRows: args?.top,
+            });
+            return (0, utils_1.return_response)({
+                data: JSON.stringify({ success: true, user_filter: args?.user || null, ...list }, null, 2),
+            });
+        }
         const runtimeClient = new mcp_abap_adt_clients_1.AdtRuntimeClient(connection, logger);
         const { user, inlinecount, top, skip, orderby, include_summary } = args || {};
         const response = user

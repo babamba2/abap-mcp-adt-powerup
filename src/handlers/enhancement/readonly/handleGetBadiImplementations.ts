@@ -22,6 +22,7 @@
  * Companion ABAP source: sc4sap/abap/zmcp_adt_ddic_badi_ecc.abap
  */
 
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDdicBadi, eccBridgePath } from '../../../lib/rfcBackend';
 import {
@@ -80,7 +81,7 @@ export async function handleGetBadiImplementations(
       return return_error(new Error('badi_definition is required'));
     }
 
-    if (process.env.SAP_VERSION?.toUpperCase() !== 'ECC') {
+    if (!usesDdicBridge()) {
       return return_error(
         new Error(
           'GetBadiImplementations currently routes through the ECC bridge (ZMCP_ADT_DDIC_BADI via OData FunctionImport DdicBadi). Set SAP_VERSION=ECC in .sc4sap/sap.env, or wait for the S/4HANA native ADT path (planned).',

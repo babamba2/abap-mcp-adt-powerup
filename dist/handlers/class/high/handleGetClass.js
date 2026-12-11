@@ -8,7 +8,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetClass = handleGetClass;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const sourceOutput_1 = require("../../../lib/sourceOutput");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -51,13 +53,22 @@ async function handleGetClass(context, args) {
         if (!class_name) {
             return (0, utils_1.return_error)(new Error('class_name is required'));
         }
-        const client = (0, clients_1.createAdtClient)(connection, logger);
+        const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
         const className = class_name.toUpperCase();
         logger?.info(`Reading class ${className}, version: ${version}`);
         try {
-            // Read class using AdtClient
-            const classObject = client.getClass();
-            const readResult = await classObject.read({ className }, version);
+            const readResult = odata
+                ? {
+                    readResult: {
+                        data: (await (0, sourceBackend_1.readSource)(connection, 'CLAS', className, version))
+                            .source,
+                        status: 200,
+                        statusText: 'OK',
+                    },
+                }
+                : await (0, clients_1.createAdtClient)(connection, logger)
+                    .getClass()
+                    .read({ className }, version);
             if (!readResult || !readResult.readResult) {
                 throw new Error(`Class ${className} not found`);
             }
@@ -93,7 +104,7 @@ async function handleGetClass(context, args) {
             logger?.error(`Error reading class ${className}: ${error?.message || error}`);
             // Parse error message
             let errorMessage = `Failed to read class: ${error.message || String(error)}`;
-            if (error.response?.status === 404) {
+            if (error.response?.status === 404 || (0, sourceBackend_1.isSourceNotFound)(error)) {
                 errorMessage = `Class ${className} not found.`;
             }
             else if (error.response?.status === 423) {

@@ -11,6 +11,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateDataElement = handleCreateDataElement;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 const transportValidation_js_1 = require("../../../utils/transportValidation.js");
@@ -122,7 +123,7 @@ async function handleCreateDataElement(context, args) {
         const dataElementName = typedArgs.data_element_name.toUpperCase();
         // ECC fallback — ADT /sap/bc/adt/ddic/dataelements is absent on
         // BASIS < 7.50. Route through ZMCP_ADT_DDIC_DTEL OData FI.
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             return handleCreateDataElementEcc(context, typedArgs, dataElementName);
         }
         logger?.info(`Starting data element creation: ${dataElementName}`);
@@ -241,18 +242,26 @@ async function handleCreateDataElementEcc(context, args, dataElementName) {
     const { connection, logger } = context;
     const shouldActivate = args.activate !== false;
     const typeKind = args.type_kind || 'domain';
-    if (typeKind !== 'domain') {
-        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `ECC CreateDataElement fallback currently supports only type_kind='domain' (got '${typeKind}'). ` +
-            `Extend ZMCP_ADT_DDIC_DTEL FM if you need predefinedAbapType / refTo* support.`);
+    // helper limit, not an ADT need: DD04V codes for the refTo* kinds are not
+    // mapped. A domain and a built-in type are.
+    // built-in types: S/4 odata only; ECC keeps domain only
+    const builtIn = (0, ddicDispatch_1.ddicViaDispatch)() && typeKind === 'predefinedAbapType';
+    if (typeKind !== 'domain' && !builtIn) {
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `CreateDataElement without ADT supports type_kind 'domain' (S/4 odata also 'predefinedAbapType'), got '${typeKind}'`);
     }
-    if (!args.type_name) {
-        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `ECC CreateDataElement (type_kind='domain') requires type_name = domain name`);
+    if (!builtIn && !args.type_name) {
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `CreateDataElement (type_kind='domain') requires type_name = domain name`);
     }
-    const domName = args.type_name.toUpperCase();
+    if (builtIn && (!args.data_type || args.length === undefined)) {
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `CreateDataElement (type_kind='predefinedAbapType') requires data_type and length`);
+    }
+    const typeFields = builtIn
+        ? (0, ddicDispatch_1.builtInTypeFields)(args.data_type, args.length, args.decimals)
+        : { DOMNAME: args.type_name.toUpperCase() };
     const dd04v = {
         ROLLNAME: dataElementName,
         DDLANGUAGE: 'E',
-        DOMNAME: domName,
+        ...typeFields,
         HEADLEN: '55',
         SCRLEN1: '10',
         SCRLEN2: '20',

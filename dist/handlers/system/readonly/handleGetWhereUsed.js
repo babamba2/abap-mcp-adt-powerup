@@ -21,9 +21,11 @@ exports.applyWhereUsedFilters = applyWhereUsedFilters;
 exports.needsDispatchWhereUsed = needsDispatchWhereUsed;
 exports.whereUsedErrorHint = whereUsedErrorHint;
 exports.handleGetWhereUsed = handleGetWhereUsed;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
 const getObjectsListCache_1 = require("../../../lib/getObjectsListCache");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
+const sourceDiag_1 = require("../../../lib/sourceDiag");
 const utils_1 = require("../../../lib/utils");
 exports.SUPPORTED_WHERE_USED_TYPES = 'class, interface, program, include, functiongroup, function_module, table, structure, dataelement, domain, view, tabletype (ECC), transaction (ECC), messageclass (ECC), package';
 exports.TOOL_DEFINITION = {
@@ -187,21 +189,22 @@ async function handleGetWhereUsed(context, args) {
         }
         const typedArgs = args;
         logger?.info(`Resolving where-used list for ${typedArgs.object_type}/${typedArgs.object_name}`);
-        // Create AdtClient and get utilities
-        const client = (0, clients_1.createAdtClient)(connection, logger);
-        const utils = client.getUtils();
         const timeoutMs = typeof typedArgs.timeout_ms === 'number' && typedArgs.timeout_ms > 0
             ? Math.floor(typedArgs.timeout_ms)
             : undefined;
         // Use getWhereUsedList for parsed results
-        const result = needsDispatchWhereUsed()
-            ? await dispatchWhereUsed(context, typedArgs)
-            : await utils.getWhereUsedList({
-                object_name: typedArgs.object_name,
-                object_type: typedArgs.object_type,
-                enableAllTypes: typedArgs.enable_all_types,
-                ...(timeoutMs ? { timeoutMs } : {}),
-            });
+        const result = (0, adtBlock_1.getSourceBackend)() === 'odata'
+            ? await (0, sourceDiag_1.odataWhereUsed)(connection, typedArgs.object_name, typedArgs.object_type)
+            : needsDispatchWhereUsed()
+                ? await dispatchWhereUsed(context, typedArgs)
+                : await (0, clients_1.createAdtClient)(connection, logger)
+                    .getUtils()
+                    .getWhereUsedList({
+                    object_name: typedArgs.object_name,
+                    object_type: typedArgs.object_type,
+                    enableAllTypes: typedArgs.enable_all_types,
+                    ...(timeoutMs ? { timeoutMs } : {}),
+                });
         logger?.debug(`Where-used search completed for ${typedArgs.object_type}/${typedArgs.object_name}: ${result.totalReferences} references`);
         const allReferences = result.references.map((ref) => ({
             name: ref.name,

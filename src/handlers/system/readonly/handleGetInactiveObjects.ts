@@ -2,8 +2,10 @@
  * GetInactiveObjects Handler - Retrieve list of inactive ABAP objects
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { listInactiveViaOData } from '../../../lib/sourceWrite';
 import { return_error, return_response } from '../../../lib/utils';
 
 export const TOOL_DEFINITION = {
@@ -24,11 +26,11 @@ export async function handleGetInactiveObjects(
 ) {
   const { connection, logger } = context;
   try {
-    const client = createAdtClient(connection);
-    const utils = client.getUtils();
-
     logger?.info('Retrieving inactive objects...');
-    const result = await utils.getInactiveObjects();
+    const result =
+      getSourceBackend() === 'odata'
+        ? { objects: await listInactiveViaOData(connection) }
+        : await createAdtClient(connection).getUtils().getInactiveObjects();
 
     return return_response({
       data: JSON.stringify(

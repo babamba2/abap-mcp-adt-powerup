@@ -11,6 +11,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateDomain = handleCreateDomain;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 const transportValidation_1 = require("../../../utils/transportValidation");
@@ -121,7 +122,7 @@ async function handleCreateDomain(context, args) {
         // on BASIS < 7.50. Route through the ZMCP_ADT_DDIC_DOMA OData
         // FunctionImport which calls DDIF_DOMA_PUT + DDIF_DOMA_ACTIVATE
         // server-side (see sc4sap/abap/zmcp_adt_ddic_doma_ecc.abap).
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             return handleCreateDomainEcc(context, typedArgs, domainName);
         }
         logger?.info(`Starting domain creation: ${domainName}`);

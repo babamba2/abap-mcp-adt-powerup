@@ -7,6 +7,7 @@
 
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDispatch } from '../../../lib/rfcBackend';
+import { odataLowLevelRefusal } from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   isCloudConnection,
@@ -94,6 +95,11 @@ export async function handleUpdateGuiStatus(
       );
     }
 
+    const refused = odataLowLevelRefusal(
+      'UpdateGuiStatusLow',
+      'UpdateGuiStatus or PatchGuiStatus',
+    );
+    if (refused) return return_error(refused);
     if (session_id && session_state) {
       await restoreSessionInConnection(connection, session_id, session_state);
     }

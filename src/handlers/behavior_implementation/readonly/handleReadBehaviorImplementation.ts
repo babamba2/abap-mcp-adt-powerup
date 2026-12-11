@@ -1,5 +1,7 @@
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { odataObjectAnswer } from '../../../lib/sourceBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -43,6 +45,17 @@ export async function handleReadBehaviorImplementation(
       return return_error(
         new Error('behavior_implementation_name is required'),
       );
+
+    if (getSourceBackend() === 'odata') {
+      return await odataObjectAnswer(
+        connection,
+        'CCIMP',
+        'behavior_implementation_name',
+        behavior_implementation_name,
+        version,
+        'source_code',
+      );
+    }
 
     const client = createAdtClient(connection, logger);
     const behaviorImplementationName =

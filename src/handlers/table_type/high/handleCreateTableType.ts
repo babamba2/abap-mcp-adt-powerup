@@ -9,6 +9,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicActivate,
@@ -238,7 +239,7 @@ export async function handleCreateTableType(
       );
     }
 
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       const payload = buildEccTableTypePayload(args);
       logger?.info(`ECC: creating table type ${n.name} via ZMCP_ADT_DDIC_TTYP`);
       await callDdicTtyp(connection, 'CREATE', {

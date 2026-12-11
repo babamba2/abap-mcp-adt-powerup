@@ -23,11 +23,13 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   needsLegacyTransportRead,
   readTransportLegacy,
 } from '../../../lib/legacyTransport';
+import { readCtsTables } from '../../../lib/sourceBackend';
 import { getSystemContext } from '../../../lib/systemContext';
 import {
   ErrorCode,
@@ -280,15 +282,21 @@ export async function handleGetTransport(
     const owner = typedArgs.owner || '';
     const headers = { Accept: ACCEPT_ORGANIZER_V1 };
 
-    if (needsLegacyTransportRead()) {
-      logger?.debug(
-        `GetTransport: BASIS < 7.40 — E070/E071 read for ${trNumber}`,
-      );
+    const odata = getSourceBackend() === 'odata';
+    if (odata || needsLegacyTransportRead()) {
+      logger?.debug(`GetTransport: E070/E071 read for ${trNumber}`);
+      const cts = odata
+        ? await readCtsTables(connection, {
+            action: 'TRANSPORT',
+            name: trNumber.toUpperCase(),
+          })
+        : undefined;
       const legacy = await readTransportLegacy(
         connection,
         trNumber,
         includeObjects,
         includeTasks,
+        cts?.read,
       );
       if (!legacy) {
         throw new McpError(
@@ -303,7 +311,10 @@ export async function handleGetTransport(
             transport_number: trNumber.toUpperCase(),
             resolved_via: 'e070',
             ...legacy,
-            message: `Transport ${trNumber} retrieved from E070/E071 (BASIS < 7.40 has no ADT transport organizer)`,
+            ...(cts?.truncated ? { truncated: true } : {}),
+            message: odata
+              ? `Transport ${trNumber} retrieved from E070/E071 (OData)`
+              : `Transport ${trNumber} retrieved from E070/E071 (BASIS < 7.40 has no ADT transport organizer)`,
           },
           null,
           2,

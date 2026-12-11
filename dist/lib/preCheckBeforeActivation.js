@@ -38,8 +38,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.runSyntaxCheck = runSyntaxCheck;
 exports.assertNoCheckErrors = assertNoCheckErrors;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("./adtBlock");
 const checkRunParser_1 = require("./checkRunParser");
 const clients_1 = require("./clients");
+const sourceWrite_1 = require("./sourceWrite");
 const utils_1 = require("./utils");
 const EMPTY_RESULT = {
     success: true,
@@ -53,6 +55,45 @@ const EMPTY_RESULT = {
     has_warnings: false,
 };
 /**
+ * SAP_SOURCE_BACKEND=odata: programs (and screens through their program) are
+ * compiled by ZMCP_ADT_SOURCE_WRITE (first error only). Includes and function
+ * modules cannot be compiled alone — 'not_run'; activation checks them.
+ */
+async function runODataCheck(connection, args) {
+    const program = args.kind === 'program'
+        ? args.name
+        : args.kind === 'screen'
+            ? (args.parentProgramName ?? args.name)
+            : undefined;
+    if (!program) {
+        return {
+            ...EMPTY_RESULT,
+            message: `No pre-check for ${args.kind} with SAP_SOURCE_BACKEND=odata; activation checks it.`,
+        };
+    }
+    let checked;
+    try {
+        checked = await (0, sourceWrite_1.checkProgramViaOData)(connection, program, args.sourceCode);
+    }
+    catch (error) {
+        // function group main programs are not PROG to the check
+        if (/subrc=4/.test(String(error?.message)))
+            return { ...EMPTY_RESULT };
+        throw error;
+    }
+    const toMessages = (list) => list.map((m) => ({ type: m.type, text: m.text, line: m.line }));
+    return {
+        ...EMPTY_RESULT,
+        success: checked.errors.length === 0,
+        status: 'processed',
+        errors: toMessages(checked.errors),
+        warnings: toMessages(checked.warnings),
+        total_messages: checked.errors.length + checked.warnings.length,
+        has_errors: checked.errors.length > 0,
+        has_warnings: checked.warnings.length > 0,
+    };
+}
+/**
  * PreCheck syntax check dispatcher.
  * Returns a ParsedCheckRunResult; throws only on transport/unknown errors.
  * "Already checked" responses are normalised to an empty-success result.
@@ -60,6 +101,8 @@ const EMPTY_RESULT = {
 async function runSyntaxCheck(context, args) {
     const { connection, logger } = context;
     const name = args.name.toUpperCase();
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata')
+        return runODataCheck(connection, args);
     const client = (0, clients_1.createAdtClient)(connection, logger);
     const debugLogger = { debug: (m) => logger?.debug?.(m) };
     try {

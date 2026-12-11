@@ -8,6 +8,11 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import {
+  builtInTypeFields,
+  ddicViaDispatch,
+  usesDdicBridge,
+} from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicActivate,
@@ -180,7 +185,7 @@ export async function handleCreateDataElement(
 
     // ECC fallback — ADT /sap/bc/adt/ddic/dataelements is absent on
     // BASIS < 7.50. Route through ZMCP_ADT_DDIC_DTEL OData FI.
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       return handleCreateDataElementEcc(context, typedArgs, dataElementName);
     }
 
@@ -336,26 +341,41 @@ async function handleCreateDataElementEcc(
   const shouldActivate = args.activate !== false;
   const typeKind = args.type_kind || 'domain';
 
-  if (typeKind !== 'domain') {
+  // helper limit, not an ADT need: DD04V codes for the refTo* kinds are not
+  // mapped. A domain and a built-in type are.
+  // built-in types: S/4 odata only; ECC keeps domain only
+  const builtIn = ddicViaDispatch() && typeKind === 'predefinedAbapType';
+  if (typeKind !== 'domain' && !builtIn) {
     throw new McpError(
       ErrorCode.InvalidParams,
-      `ECC CreateDataElement fallback currently supports only type_kind='domain' (got '${typeKind}'). ` +
-        `Extend ZMCP_ADT_DDIC_DTEL FM if you need predefinedAbapType / refTo* support.`,
+      `CreateDataElement without ADT supports type_kind 'domain' (S/4 odata also 'predefinedAbapType'), got '${typeKind}'`,
     );
   }
-  if (!args.type_name) {
+  if (!builtIn && !args.type_name) {
     throw new McpError(
       ErrorCode.InvalidParams,
-      `ECC CreateDataElement (type_kind='domain') requires type_name = domain name`,
+      `CreateDataElement (type_kind='domain') requires type_name = domain name`,
+    );
+  }
+  if (builtIn && (!args.data_type || args.length === undefined)) {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      `CreateDataElement (type_kind='predefinedAbapType') requires data_type and length`,
     );
   }
 
-  const domName = args.type_name.toUpperCase();
+  const typeFields: Record<string, string> = builtIn
+    ? builtInTypeFields(
+        args.data_type as string,
+        args.length as number,
+        args.decimals,
+      )
+    : { DOMNAME: (args.type_name as string).toUpperCase() };
 
   const dd04v: Record<string, string> = {
     ROLLNAME: dataElementName,
     DDLANGUAGE: 'E',
-    DOMNAME: domName,
+    ...typeFields,
     HEADLEN: '55',
     SCRLEN1: '10',
     SCRLEN2: '20',

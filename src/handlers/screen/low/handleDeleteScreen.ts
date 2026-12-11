@@ -4,6 +4,7 @@
 
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDispatch } from '../../../lib/rfcBackend';
+import { odataLowLevelRefusal } from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   isCloudConnection,
@@ -88,6 +89,8 @@ export async function handleDeleteScreen(
         new Error('Screens are not available on cloud systems (ABAP Cloud).'),
       );
     }
+    const refused = odataLowLevelRefusal('DeleteScreenLow', 'DeleteScreen');
+    if (refused) return return_error(refused);
     if (session_id && session_state) {
       await restoreSessionInConnection(connection, session_id, session_state);
     }

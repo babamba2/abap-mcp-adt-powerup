@@ -2,7 +2,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleReadDomain = handleReadDomain;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const ddicRead_1 = require("../../../lib/ddicRead");
+const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'ReadDomain',
@@ -31,6 +34,9 @@ async function handleReadDomain(context, args) {
         const { domain_name, version = 'active' } = args;
         if (!domain_name)
             return (0, utils_1.return_error)(new Error('domain_name is required'));
+        if (!(0, adtBlock_1.isAdtAllowed)()) {
+            return await (0, ddicRead_1.readDdicViaBridge)(connection, rfcBackend_1.callDdicDomaRead, 'domain_name', domain_name, version);
+        }
         const client = (0, clients_1.createAdtClient)(connection, logger);
         const domainName = domain_name.toUpperCase();
         const obj = client.getDomain();

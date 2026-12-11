@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleDeleteStructure = handleDeleteStructure;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -37,12 +38,13 @@ async function handleDeleteStructure(context, args) {
         const structureName = structure_name.toUpperCase();
         // ECC: no /sap/bc/adt/ddic/structures endpoint. A structure is a TABL
         // object in the DDIC, so ZMCP_ADT_DDIC_TABL DELETE removes it.
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             try {
                 logger?.info(`ECC: deleting structure ${structureName} via ZMCP_ADT_DDIC_TABL`);
                 await (0, rfcBackend_1.callDdicTabl)(connection, 'DELETE', {
                     name: structureName,
                     transport: transport_request,
+                    ...((0, ddicDispatch_1.ddicViaDispatch)() ? { payload_json: '{"expect":"INTTAB"}' } : {}),
                 });
                 return (0, utils_1.return_response)({
                     data: JSON.stringify({

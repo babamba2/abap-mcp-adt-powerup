@@ -3,6 +3,8 @@
  */
 
 import type { IBehaviorDefinitionConfig } from '@babamba2/mcp-abap-adt-clients';
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { saveCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -60,6 +62,15 @@ export async function handleUpdateBehaviorDefinition(
   context: HandlerContext,
   params: any,
 ) {
+  if (getSourceBackend() === 'odata') {
+    return saveCdsViaOData(context.connection, {
+      type: 'BDEF',
+      name: params?.name,
+      source: params?.source_code,
+      transport: params?.transport_request,
+      activate: params?.activate !== false,
+    });
+  }
   const { connection, logger } = context;
   const args: UpdateBehaviorDefinitionArgs = params;
 

@@ -1,5 +1,7 @@
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { odataObjectAnswer } from '../../../lib/sourceBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -41,6 +43,17 @@ export async function handleReadServiceDefinition(
     const { service_definition_name, version = 'active' } = args;
     if (!service_definition_name)
       return return_error(new Error('service_definition_name is required'));
+
+    if (getSourceBackend() === 'odata') {
+      return await odataObjectAnswer(
+        connection,
+        'SRVD',
+        'service_definition_name',
+        service_definition_name,
+        version,
+        'source_code',
+      );
+    }
 
     const client = createAdtClient(connection, logger);
     const serviceDefinitionName = service_definition_name.toUpperCase();

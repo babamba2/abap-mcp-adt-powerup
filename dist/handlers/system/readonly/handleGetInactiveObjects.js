@@ -5,7 +5,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetInactiveObjects = handleGetInactiveObjects;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'GetInactiveObjects',
@@ -20,10 +22,10 @@ exports.TOOL_DEFINITION = {
 async function handleGetInactiveObjects(context, _params) {
     const { connection, logger } = context;
     try {
-        const client = (0, clients_1.createAdtClient)(connection);
-        const utils = client.getUtils();
         logger?.info('Retrieving inactive objects...');
-        const result = await utils.getInactiveObjects();
+        const result = (0, adtBlock_1.getSourceBackend)() === 'odata'
+            ? { objects: await (0, sourceWrite_1.listInactiveViaOData)(connection) }
+            : await (0, clients_1.createAdtClient)(connection).getUtils().getInactiveObjects();
         return (0, utils_1.return_response)({
             data: JSON.stringify({
                 success: true,

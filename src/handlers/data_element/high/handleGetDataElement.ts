@@ -6,6 +6,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDdicDtelRead, eccBridgePath } from '../../../lib/rfcBackend';
 import {
@@ -67,7 +68,7 @@ export async function handleGetDataElement(
     // ECC fallback — standard /sap/bc/adt/ddic/dataelements endpoint is
     // missing on legacy kernels (BASIS < 7.50). Route through the OData
     // bridge (ZMCP_ADT_DDIC_DTEL_READ → DD04L/DD04T/TADIR).
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       logger?.info(
         `[ECC bridge] GetDataElement ${dataElementName}, version: ${version}`,
       );

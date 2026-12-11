@@ -4,6 +4,7 @@
  * Uses ZMCP_ADT_DISPATCH RFC via SOAP to call RPY_DYNPRO_INSERT.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { normalizeDynproData } from '../../../lib/normalizeDynproData';
 import {
@@ -11,6 +12,12 @@ import {
   runSyntaxCheck,
 } from '../../../lib/preCheckBeforeActivation';
 import { callDispatch } from '../../../lib/rfcBackend';
+import { listScreenNumbers } from '../../../lib/sourceBackend';
+import {
+  activateAfterWrite,
+  guardedWriteViaOData,
+  snapshotViaOData,
+} from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -107,12 +114,38 @@ export async function handleCreateScreen(context: HandlerContext, params: any) {
           ],
         });
 
-    await callDispatch(connection, 'DYNPRO_INSERT', {
-      program: programName,
-      dynpro: args.screen_number,
-      transport: args.transport_request ?? '',
-      dynpro_data: screenData,
-    });
+    const odata = getSourceBackend() === 'odata';
+    if (odata) {
+      const base = await snapshotViaOData(connection, programName, 'DYNPRO', {
+        dynpro: args.screen_number,
+      });
+      // DYNPRO_INSERT overwrites in place: create only a screen that is not there
+      const list = await listScreenNumbers(connection, programName);
+      const wanted = args.screen_number.padStart(4, '0');
+      if (
+        list.truncated ||
+        list.screens.some((n) => n.padStart(4, '0') === wanted)
+      ) {
+        throw new Error(
+          `Screen ${programName}/${args.screen_number} exists or could not be ruled out. Nothing was written. Use UpdateScreen.`,
+        );
+      }
+      await guardedWriteViaOData(
+        connection,
+        'DYNPRO_INSERT',
+        programName,
+        { dynpro: args.screen_number, dynpro_data: screenData },
+        base,
+        { transport: args.transport_request, dynpro: args.screen_number },
+      );
+    } else {
+      await callDispatch(connection, 'DYNPRO_INSERT', {
+        program: programName,
+        dynpro: args.screen_number,
+        transport: args.transport_request ?? '',
+        dynpro_data: screenData,
+      });
+    }
 
     logger?.info(`Screen created: ${programName}/${args.screen_number}`);
 
@@ -129,7 +162,9 @@ export async function handleCreateScreen(context: HandlerContext, params: any) {
       `${programName}/${args.screen_number}`,
     );
 
-    if (shouldActivate) {
+    if (shouldActivate && odata) {
+      await activateAfterWrite(connection, programName);
+    } else if (shouldActivate) {
       const encodedProgram = encodeSapObjectName(programName);
       const programUri = `/sap/bc/adt/programs/programs/${encodedProgram}`;
       const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUri}" adtcore:name="${programName}"/></adtcore:objectReferences>`;

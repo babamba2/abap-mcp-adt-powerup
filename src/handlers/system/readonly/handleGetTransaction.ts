@@ -2,12 +2,14 @@ import type {
   IAbapConnection,
   ILogger,
 } from '@babamba2/mcp-abap-adt-interfaces';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   isLegacyUnsupported,
   legacyTableRead,
 } from '../../../lib/legacyTableRead';
+import { readTransactionRows } from '../../../lib/sourceBackend';
 import { parseSqlQueryXml } from './handleGetSqlQuery';
 
 export const TOOL_DEFINITION = {
@@ -143,22 +145,15 @@ export async function handleGetTransaction(context: HandlerContext, args: any) {
     if (!unique.length)
       throw new Error('transaction_name or transaction_names is required');
     const where = `TCODE IN (${quoteList(unique)})`;
-    const tstc = await selectRows(
-      connection,
-      logger,
-      'TSTC',
-      ['TCODE', 'PGMNA', 'DYPNO'],
-      where,
-      unique.length + 1,
-    );
-    const tstcp = await selectRows(
-      connection,
-      logger,
-      'TSTCP',
-      ['TCODE', 'PARAM'],
-      where,
-      unique.length + 1,
-    );
+    const rows = (table: string, fields: string[]) =>
+      selectRows(connection, logger, table, fields, where, unique.length + 1);
+    const { tstc, tstcp } =
+      getSourceBackend() === 'odata'
+        ? await readTransactionRows(connection, unique)
+        : {
+            tstc: await rows('TSTC', ['TCODE', 'PGMNA', 'DYPNO']),
+            tstcp: await rows('TSTCP', ['TCODE', 'PARAM']),
+          };
     const transactions = buildTransactionInfo(unique, tstc, tstcp);
     const payload =
       transactions.length === 1 && !Array.isArray(args?.transaction_names)

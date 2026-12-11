@@ -7,9 +7,12 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateScreen = handleCreateScreen;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const normalizeDynproData_1 = require("../../../lib/normalizeDynproData");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'CreateScreen',
@@ -77,19 +80,38 @@ async function handleCreateScreen(context, params) {
                     { LINE: `* MODULE USER_COMMAND_${args.screen_number}.` },
                 ],
             });
-        await (0, rfcBackend_1.callDispatch)(connection, 'DYNPRO_INSERT', {
-            program: programName,
-            dynpro: args.screen_number,
-            transport: args.transport_request ?? '',
-            dynpro_data: screenData,
-        });
+        const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
+        if (odata) {
+            const base = await (0, sourceWrite_1.snapshotViaOData)(connection, programName, 'DYNPRO', {
+                dynpro: args.screen_number,
+            });
+            // DYNPRO_INSERT overwrites in place: create only a screen that is not there
+            const list = await (0, sourceBackend_1.listScreenNumbers)(connection, programName);
+            const wanted = args.screen_number.padStart(4, '0');
+            if (list.truncated ||
+                list.screens.some((n) => n.padStart(4, '0') === wanted)) {
+                throw new Error(`Screen ${programName}/${args.screen_number} exists or could not be ruled out. Nothing was written. Use UpdateScreen.`);
+            }
+            await (0, sourceWrite_1.guardedWriteViaOData)(connection, 'DYNPRO_INSERT', programName, { dynpro: args.screen_number, dynpro_data: screenData }, base, { transport: args.transport_request, dynpro: args.screen_number });
+        }
+        else {
+            await (0, rfcBackend_1.callDispatch)(connection, 'DYNPRO_INSERT', {
+                program: programName,
+                dynpro: args.screen_number,
+                transport: args.transport_request ?? '',
+                dynpro_data: screenData,
+            });
+        }
         logger?.info(`Screen created: ${programName}/${args.screen_number}`);
         // Post-write syntax check on the parent program tree. Dynpros
         // have no standalone check — flow-logic errors surface as errors
         // in the parent program's compile.
         const checkResult = await (0, preCheckBeforeActivation_1.runSyntaxCheck)({ connection, logger }, { kind: 'screen', name: programName, parentProgramName: programName });
         (0, preCheckBeforeActivation_1.assertNoCheckErrors)(checkResult, 'Screen', `${programName}/${args.screen_number}`);
-        if (shouldActivate) {
+        if (shouldActivate && odata) {
+            await (0, sourceWrite_1.activateAfterWrite)(connection, programName);
+        }
+        else if (shouldActivate) {
             const encodedProgram = (0, utils_1.encodeSapObjectName)(programName);
             const programUri = `/sap/bc/adt/programs/programs/${encodedProgram}`;
             const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUri}" adtcore:name="${programName}"/></adtcore:objectReferences>`;

@@ -5,8 +5,10 @@
  * Supports both active and inactive versions.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { isSourceNotFound, readSource } from '../../../lib/sourceBackend';
 import {
   isFileOutput,
   OUTPUT_PARAM_DESCRIPTION,
@@ -73,18 +75,25 @@ export async function handleGetInterface(
       return return_error(new Error('interface_name is required'));
     }
 
-    const client = createAdtClient(connection, logger);
+    const odata = getSourceBackend() === 'odata';
     const interfaceName = interface_name.toUpperCase();
 
     logger?.info(`Reading interface ${interfaceName}, version: ${version}`);
 
     try {
-      // Read interface using AdtClient
-      const interfaceObject = client.getInterface();
-      const readResult = await interfaceObject.read(
-        { interfaceName },
-        version as 'active' | 'inactive',
-      );
+      const readResult = odata
+        ? {
+            readResult: {
+              data: (
+                await readSource(connection, 'INTF', interfaceName, version)
+              ).source,
+              status: 200,
+              statusText: 'OK',
+            },
+          }
+        : await createAdtClient(connection, logger)
+            .getInterface()
+            .read({ interfaceName }, version as 'active' | 'inactive');
 
       if (!readResult || !readResult.readResult) {
         throw new Error(`Interface ${interfaceName} not found`);
@@ -136,7 +145,7 @@ export async function handleGetInterface(
       // Parse error message
       let errorMessage = `Failed to read interface: ${error.message || String(error)}`;
 
-      if (error.response?.status === 404) {
+      if (error.response?.status === 404 || isSourceNotFound(error)) {
         errorMessage = `Interface ${interfaceName} not found.`;
       } else if (error.response?.status === 423) {
         errorMessage = `Interface ${interfaceName} is locked by another user.`;

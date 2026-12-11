@@ -28,6 +28,9 @@
  *      changes SAP_RFC_BACKEND at runtime; eager caching would defeat it.
  */
 
+import { getSourceBackend } from './adtBlock';
+import { rfcConnectionTypeFromEnv } from './connectionType';
+import { ddicViaDispatch, dispatchDdic } from './ddicDispatch';
 import * as odata from './odataRfc';
 import {
   REMOVED_RFC_BACKENDS,
@@ -37,8 +40,26 @@ import * as soap from './soapRfc';
 
 export type RfcBackend = 'soap' | 'odata' | 'nco';
 
+/** SAP_SOURCE_BACKEND=odata means OData only: no SOAP RFC, no NCo RFC. */
+function assertODataOnly(rfcBackend: string): void {
+  if (getSourceBackend() !== 'odata') return;
+  const conflicts = [
+    ...(rfcBackend !== '' && rfcBackend !== 'odata'
+      ? [`SAP_RFC_BACKEND=${rfcBackend}`]
+      : []),
+    ...(rfcConnectionTypeFromEnv() ? ['SAP_CONNECTION_TYPE=nco'] : []),
+  ];
+  if (!conflicts.length) return;
+  throw new Error(
+    `SAP_SOURCE_BACKEND=odata allows OData only, but the profile also sets ${conflicts.join(' and ')}. ` +
+      'Set SAP_RFC_BACKEND=odata (or leave it unset) and remove SAP_CONNECTION_TYPE=nco. ' +
+      'Nothing is overridden and there is no fallback.',
+  );
+}
+
 function resolveBackend(): RfcBackend {
   const v = (process.env.SAP_RFC_BACKEND ?? '').trim().toLowerCase();
+  assertODataOnly(v);
   // Empty / unset → default. Default flipped from 'soap' to 'odata' 2026-04-22.
   if (v === '') return 'odata';
   if (v === 'odata') return 'odata';
@@ -114,6 +135,9 @@ function lazyDdic<T extends (...args: any[]) => any>(
   return ((...args: Parameters<T>) => {
     const b = resolveBackend();
     if (b !== 'odata' && b !== 'nco') unsupportedDdic(name, b);
+    if (ddicViaDispatch() && dispatchDdic[name]) {
+      return dispatchDdic[name](...args);
+    }
     return fn()(...args);
   }) as T;
 }
@@ -129,6 +153,7 @@ function lazyDdicRead<T extends (...args: any[]) => any>(
 ): T {
   return ((...args: Parameters<T>) => {
     const b = resolveBackend();
+    if (ddicViaDispatch() && b === 'odata') return dispatchDdic[name](...args);
     if (b === 'odata' || b === 'nco') return odataFn()(...args);
     if (b === 'soap') return soapFn()(...args);
     unsupportedDdic(name, b);
@@ -202,10 +227,15 @@ function backendOrDefault(): RfcBackend {
   }
 }
 
-export function eccBridgePath(): 'ecc-odata-rfc' | 'ecc-nco-rfc' {
+export function eccBridgePath():
+  | 'ecc-odata-rfc'
+  | 'ecc-nco-rfc'
+  | 's4-odata-dispatch' {
+  if (ddicViaDispatch()) return 's4-odata-dispatch';
   return backendOrDefault() === 'nco' ? 'ecc-nco-rfc' : 'ecc-odata-rfc';
 }
 
-export function eccBridgeVia(): 'OData' | 'NCo RFC' {
+export function eccBridgeVia(): 'OData' | 'NCo RFC' | 'OData Dispatch' {
+  if (ddicViaDispatch()) return 'OData Dispatch';
   return backendOrDefault() === 'nco' ? 'NCo RFC' : 'OData';
 }

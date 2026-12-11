@@ -11,6 +11,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateServiceDefinition = handleUpdateServiceDefinition;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const utils_1 = require("../../../lib/utils");
@@ -48,6 +50,15 @@ exports.TOOL_DEFINITION = {
  * Session and lock management handled internally by client
  */
 async function handleUpdateServiceDefinition(context, args) {
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        return (0, cdsWrite_1.saveCdsViaOData)(context.connection, {
+            type: 'SRVD',
+            name: args?.service_definition_name,
+            source: args?.source_code,
+            transport: args?.transport_request,
+            activate: args?.activate !== false,
+        });
+    }
     const { connection, logger } = context;
     try {
         const { service_definition_name, source_code, transport_request, activate = true, } = args;

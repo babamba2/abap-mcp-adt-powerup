@@ -8,6 +8,7 @@
 import { fromStaModal, toStaModal } from '../../../lib/cuaSchema';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDispatch } from '../../../lib/rfcBackend';
+import { odataLowLevelRefusal } from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   isCloudConnection,
@@ -107,6 +108,11 @@ export async function handleCreateGuiStatus(
       );
     }
 
+    const refused = odataLowLevelRefusal(
+      'CreateGuiStatusLow',
+      'CreateGuiStatus',
+    );
+    if (refused) return return_error(refused);
     if (session_id && session_state) {
       await restoreSessionInConnection(connection, session_id, session_state);
     }

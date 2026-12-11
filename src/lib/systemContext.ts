@@ -1,5 +1,6 @@
 import { getSystemInformation } from '@babamba2/mcp-abap-adt-clients';
 import type { IAbapConnection } from '@babamba2/mcp-abap-adt-interfaces';
+import { isAdtAllowed } from './adtBlock';
 import { registerConnectionResetHook } from './connectionEvents';
 
 export interface IAdtSystemContext {
@@ -66,6 +67,12 @@ export async function resolveSystemContext(
 
   if (masterSystem || responsible) {
     cached = { masterSystem, responsible, isLegacy };
+    return cached;
+  }
+
+  // SAP_SOURCE_BACKEND=odata: no ADT call, nothing to ask
+  if (!isAdtAllowed()) {
+    cached = { isLegacy };
     return cached;
   }
 

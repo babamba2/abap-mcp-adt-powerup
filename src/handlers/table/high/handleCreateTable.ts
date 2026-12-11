@@ -6,6 +6,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   type AxiosResponse,
@@ -166,7 +167,7 @@ export async function handleCreateTable(
     // ECC: no ADT DDIC endpoint and no DDL source. The table is built
     // from the `fields` list as DD02V/DD03P/DD09L rows and written by
     // ZMCP_ADT_DDIC_TABL (OData DdicTabl), then activated.
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       return await handleCreateTableEcc(context, createTableArgs);
     }
 

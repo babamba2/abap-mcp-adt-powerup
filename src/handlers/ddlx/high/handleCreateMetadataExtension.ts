@@ -2,6 +2,8 @@
  * CreateMetadataExtension Handler - ABAP Metadata Extension Creation via ADT API
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { createCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -55,6 +57,16 @@ export async function handleCreateMetadataExtension(
   context: HandlerContext,
   params: any,
 ) {
+  if (getSourceBackend() === 'odata') {
+    return createCdsViaOData(context.connection, {
+      type: 'DDLX',
+      name: params?.name,
+      packageName: params?.package_name,
+      transport: params?.transport_request,
+      description: params?.description,
+      activate: params?.activate !== false,
+    });
+  }
   const { connection, logger } = context;
   const args: CreateMetadataExtensionArgs = params;
   if (!args.name || !args.package_name) {

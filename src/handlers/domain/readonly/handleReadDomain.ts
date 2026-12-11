@@ -1,5 +1,8 @@
+import { isAdtAllowed } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
+import { readDdicViaBridge } from '../../../lib/ddicRead';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { callDdicDomaRead } from '../../../lib/rfcBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -38,6 +41,15 @@ export async function handleReadDomain(
     const { domain_name, version = 'active' } = args;
     if (!domain_name) return return_error(new Error('domain_name is required'));
 
+    if (!isAdtAllowed()) {
+      return await readDdicViaBridge(
+        connection,
+        callDdicDomaRead,
+        'domain_name',
+        domain_name,
+        version,
+      );
+    }
     const client = createAdtClient(connection, logger);
     const domainName = domain_name.toUpperCase();
     const obj = client.getDomain();

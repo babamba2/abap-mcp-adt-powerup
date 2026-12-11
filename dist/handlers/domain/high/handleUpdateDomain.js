@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateDomain = handleUpdateDomain;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 const transportValidation_js_1 = require("../../../utils/transportValidation.js");
@@ -123,7 +124,7 @@ async function handleUpdateDomain(context, args) {
         const typedArgs = args;
         const domainName = typedArgs.domain_name.toUpperCase();
         // ECC fallback — see handleCreateDomain for rationale.
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             return handleUpdateDomainEcc(context, typedArgs, domainName);
         }
         logger?.info(`Starting domain update: ${domainName}`);
@@ -268,7 +269,10 @@ async function handleUpdateDomainEcc(context, args, domainName) {
         DOMVALUE_L: fv.low,
         DDTEXT: fv.text,
     }));
-    const payload_json = JSON.stringify({ dd01v, dd07v });
+    // S/4 odata updates the current definition: send only what was passed
+    const payload_json = (0, ddicDispatch_1.ddicViaDispatch)()
+        ? (0, ddicDispatch_1.domainChangesPayload)(args, domainName)
+        : JSON.stringify({ dd01v, dd07v });
     try {
         logger?.info(`ECC: updating domain ${domainName} via ZMCP_ADT_DDIC_DOMA`);
         await (0, rfcBackend_1.callDdicDoma)(connection, 'UPDATE', {

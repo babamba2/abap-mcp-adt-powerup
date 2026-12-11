@@ -5,6 +5,7 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import {
   type CuaData,
   normalizeCuaInput,
@@ -13,6 +14,11 @@ import {
 } from '../../../lib/cuaSchema';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDispatch } from '../../../lib/rfcBackend';
+import {
+  activateAfterWrite,
+  guardedWriteViaOData,
+  snapshotViaOData,
+} from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -136,54 +142,76 @@ export async function handleUpdateGuiStatus(
   logger?.info(`Updating GUI status data: ${programName}`);
 
   let lockHandle: string | undefined;
+  // odata: no lock is held between calls; the write locks inside SAP
+  const odata = getSourceBackend() === 'odata';
 
   try {
     // Lock program
-    const lockResponse = await makeAdtRequestWithTimeout(
-      connection,
-      `${programUrl}?_action=LOCK&accessMode=MODIFY`,
-      'POST',
-      'default',
-      null,
-      undefined,
-      { Accept: ACCEPT_LOCK },
-    );
-
-    const parser = new XMLParser({
-      ignoreAttributes: false,
-      attributeNamePrefix: '',
-    });
-    const parsed = parser.parse(lockResponse.data || '');
-    lockHandle =
-      parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-      lockResponse.headers?.['x-sap-adt-lock-handle'];
-
-    if (!lockHandle) {
-      throw new Error(
-        `Failed to obtain lock handle for program ${programName}`,
+    if (!odata) {
+      const lockResponse = await makeAdtRequestWithTimeout(
+        connection,
+        `${programUrl}?_action=LOCK&accessMode=MODIFY`,
+        'POST',
+        'default',
+        null,
+        undefined,
+        { Accept: ACCEPT_LOCK },
       );
+
+      const parser = new XMLParser({
+        ignoreAttributes: false,
+        attributeNamePrefix: '',
+      });
+      const parsed = parser.parse(lockResponse.data || '');
+      lockHandle =
+        parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+        lockResponse.headers?.['x-sap-adt-lock-handle'];
+
+      if (!lockHandle) {
+        throw new Error(
+          `Failed to obtain lock handle for program ${programName}`,
+        );
+      }
     }
 
+    const base = odata
+      ? await snapshotViaOData(connection, programName, 'CUA')
+      : '';
     // Write CUA data via RFC. ABAP expects a single JSON string; we
     // serialize the normalized object ourselves so field ordering /
     // casing are consistent and a structured input object works the
     // same as a raw JSON string.
-    await callDispatch(connection, 'CUA_WRITE', {
-      program: programName,
-      cua_data: serializeCuaForRfc(cuaObject),
-    });
+    if (odata) {
+      await guardedWriteViaOData(
+        connection,
+        'CUA_WRITE',
+        programName,
+        { cua_data: serializeCuaForRfc(cuaObject) },
+        base,
+        { transport: args.transport_request },
+      );
+    } else {
+      await callDispatch(connection, 'CUA_WRITE', {
+        program: programName,
+        cua_data: serializeCuaForRfc(cuaObject),
+      });
+    }
 
     // Unlock program
-    await makeAdtRequestWithTimeout(
-      connection,
-      `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`,
-      'POST',
-      'default',
-    );
-    lockHandle = undefined;
+    if (lockHandle) {
+      await makeAdtRequestWithTimeout(
+        connection,
+        `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`,
+        'POST',
+        'default',
+      );
+      lockHandle = undefined;
+    }
 
     // Activate if requested
-    if (shouldActivate) {
+    if (shouldActivate && odata) {
+      await activateAfterWrite(connection, programName);
+    } else if (shouldActivate) {
       const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUrl}" adtcore:name="${programName}"/></adtcore:objectReferences>`;
 
       await makeAdtRequestWithTimeout(

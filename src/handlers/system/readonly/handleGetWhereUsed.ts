@@ -13,10 +13,12 @@
  * DD04L) instead.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import { objectsListCache } from '../../../lib/getObjectsListCache';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDispatch } from '../../../lib/rfcBackend';
+import { odataWhereUsed } from '../../../lib/sourceDiag';
 import { ErrorCode, McpError } from '../../../lib/utils';
 
 export const SUPPORTED_WHERE_USED_TYPES =
@@ -246,24 +248,29 @@ export async function handleGetWhereUsed(
       `Resolving where-used list for ${typedArgs.object_type}/${typedArgs.object_name}`,
     );
 
-    // Create AdtClient and get utilities
-    const client = createAdtClient(connection, logger);
-    const utils = client.getUtils();
-
     const timeoutMs =
       typeof typedArgs.timeout_ms === 'number' && typedArgs.timeout_ms > 0
         ? Math.floor(typedArgs.timeout_ms)
         : undefined;
 
     // Use getWhereUsedList for parsed results
-    const result = needsDispatchWhereUsed()
-      ? await dispatchWhereUsed(context, typedArgs)
-      : await utils.getWhereUsedList({
-          object_name: typedArgs.object_name,
-          object_type: typedArgs.object_type,
-          enableAllTypes: typedArgs.enable_all_types,
-          ...(timeoutMs ? { timeoutMs } : {}),
-        });
+    const result =
+      getSourceBackend() === 'odata'
+        ? await odataWhereUsed(
+            connection,
+            typedArgs.object_name,
+            typedArgs.object_type,
+          )
+        : needsDispatchWhereUsed()
+          ? await dispatchWhereUsed(context, typedArgs)
+          : await createAdtClient(connection, logger)
+              .getUtils()
+              .getWhereUsedList({
+                object_name: typedArgs.object_name,
+                object_type: typedArgs.object_type,
+                enableAllTypes: typedArgs.enable_all_types,
+                ...(timeoutMs ? { timeoutMs } : {}),
+              });
 
     logger?.debug(
       `Where-used search completed for ${typedArgs.object_type}/${typedArgs.object_name}: ${result.totalReferences} references`,

@@ -11,7 +11,9 @@ exports.TOOL_DEFINITION = exports.INCLUDE_STAGED_ADVICE = void 0;
 exports.functionGroupOf = functionGroupOf;
 exports.handleUpdateInclude = handleUpdateInclude;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 /** Failed-activation advice; source_patches drops it after a successful undo (sourcePatchInput.withUndoNote). */
 exports.INCLUDE_STAGED_ADVICE = 'Active version on SAP is unchanged; broken source is staged as inactive and must be replaced via a second UpdateInclude call.';
@@ -71,6 +73,29 @@ async function handleUpdateInclude(context, params) {
         return (0, utils_1.return_error)(new Error('Include programs are not available on cloud systems (ABAP Cloud). This operation is only supported on on-premise systems.'));
     }
     const includeName = args.include_name.toUpperCase();
+    // SAP resolves a function-group include itself; activation is the check
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        try {
+            const saved = await (0, sourceWrite_1.saveViaOData)(connection, {
+                type: 'INCL',
+                name: includeName,
+                source: args.source_code,
+                transport: args.transport_request,
+                activate: args.activate === true,
+                baseHash: params.base_sha256,
+            });
+            return (0, utils_1.return_response)({
+                data: JSON.stringify({ ...saved, include_name: includeName, type: 'PROG/I' }, null, 2),
+                status: 200,
+                statusText: 'OK',
+                headers: {},
+                config: {},
+            });
+        }
+        catch (error) {
+            return (0, utils_1.return_error)(new Error(`Failed to update include ${includeName}: ${error?.message || error}`));
+        }
+    }
     const encodedName = (0, utils_1.encodeSapObjectName)(includeName);
     // A function-group include lives under its group (/functions/groups/<fg>/includes/<inc>);
     // locking it through /programs/includes fails ("This syntax cannot be used for an object name").

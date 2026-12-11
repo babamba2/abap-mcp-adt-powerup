@@ -7,11 +7,13 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   assertNoCheckErrors,
   runSyntaxCheck,
 } from '../../../lib/preCheckBeforeActivation';
+import { saveViaOData } from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -116,6 +118,37 @@ export async function handleUpdateInclude(
   }
 
   const includeName = args.include_name.toUpperCase();
+  // SAP resolves a function-group include itself; activation is the check
+  if (getSourceBackend() === 'odata') {
+    try {
+      const saved = await saveViaOData(connection, {
+        type: 'INCL',
+        name: includeName,
+        source: args.source_code,
+        transport: args.transport_request,
+        activate: args.activate === true,
+        baseHash: params.base_sha256,
+      });
+      return return_response({
+        data: JSON.stringify(
+          { ...saved, include_name: includeName, type: 'PROG/I' },
+          null,
+          2,
+        ),
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config: {} as any,
+      } as AxiosResponse);
+    } catch (error: any) {
+      return return_error(
+        new Error(
+          `Failed to update include ${includeName}: ${error?.message || error}`,
+        ),
+      );
+    }
+  }
+
   const encodedName = encodeSapObjectName(includeName);
   // A function-group include lives under its group (/functions/groups/<fg>/includes/<inc>);
   // locking it through /programs/includes fails ("This syntax cannot be used for an object name").

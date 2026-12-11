@@ -5,8 +5,10 @@
  * Supports both active and inactive versions.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { isSourceNotFound, readSource } from '../../../lib/sourceBackend';
 import {
   isFileOutput,
   OUTPUT_PARAM_DESCRIPTION,
@@ -73,18 +75,24 @@ export async function handleGetClass(
       return return_error(new Error('class_name is required'));
     }
 
-    const client = createAdtClient(connection, logger);
+    const odata = getSourceBackend() === 'odata';
     const className = class_name.toUpperCase();
 
     logger?.info(`Reading class ${className}, version: ${version}`);
 
     try {
-      // Read class using AdtClient
-      const classObject = client.getClass();
-      const readResult = await classObject.read(
-        { className },
-        version as 'active' | 'inactive',
-      );
+      const readResult = odata
+        ? {
+            readResult: {
+              data: (await readSource(connection, 'CLAS', className, version))
+                .source,
+              status: 200,
+              statusText: 'OK',
+            },
+          }
+        : await createAdtClient(connection, logger)
+            .getClass()
+            .read({ className }, version as 'active' | 'inactive');
 
       if (!readResult || !readResult.readResult) {
         throw new Error(`Class ${className} not found`);
@@ -136,7 +144,7 @@ export async function handleGetClass(
       // Parse error message
       let errorMessage = `Failed to read class: ${error.message || String(error)}`;
 
-      if (error.response?.status === 404) {
+      if (error.response?.status === 404 || isSourceNotFound(error)) {
         errorMessage = `Class ${className} not found.`;
       } else if (error.response?.status === 423) {
         errorMessage = `Class ${className} is locked by another user.`;

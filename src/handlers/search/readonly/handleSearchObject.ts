@@ -1,5 +1,6 @@
 import type { SearchObjectsParams } from '@babamba2/mcp-abap-adt-clients';
 import type { IAdtResponse } from '@babamba2/mcp-abap-adt-interfaces';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import { objectsListCache } from '../../../lib/getObjectsListCache';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
@@ -8,6 +9,7 @@ import {
   legacyTableRead,
 } from '../../../lib/legacyTableRead';
 import { sapLanguageKey } from '../../../lib/sapLanguage';
+import { searchSource } from '../../../lib/sourceBackend';
 import { ErrorCode, McpError, return_response } from '../../../lib/utils';
 import { decodeXmlEntities } from '../../../lib/xmlEntities';
 import { parseSqlQueryXml } from '../../system/readonly/handleGetSqlQuery';
@@ -170,6 +172,28 @@ export async function handleSearchObject(context: HandlerContext, args: any) {
       throw new McpError(ErrorCode.InvalidParams, 'object_name is required');
     }
     const maxResults: number = args.maxResults || DEFAULT_MAX_RESULTS;
+
+    if (getSourceBackend() === 'odata') {
+      const found = await searchSource(
+        connection,
+        object_name,
+        object_type,
+        maxResults,
+      );
+      if (!found.results.length) return { isError: false, content: [] };
+      return {
+        isError: false,
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              results: found.results,
+              ...(found.truncated ? { truncated: true } : {}),
+            }),
+          },
+        ],
+      };
+    }
 
     const client = createAdtClient(connection, logger);
     const utils = client.getUtils();

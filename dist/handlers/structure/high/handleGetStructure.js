@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetStructure = handleGetStructure;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -40,7 +41,7 @@ async function handleGetStructure(context, args) {
         // ECC fallback — standard /sap/bc/adt/ddic/tables endpoint is missing
         // on legacy kernels. The same bridge FM (ZMCP_ADT_DDIC_TABL_READ)
         // handles both transparent tables and structures (TABCLASS branch).
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             logger?.info(`[ECC bridge] GetStructure ${structureName}, version: ${version}`);
             const bridge = await (0, rfcBackend_1.callDdicTablRead)(connection, {
                 name: structureName,

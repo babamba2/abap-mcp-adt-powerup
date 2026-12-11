@@ -9,6 +9,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleDeleteTable = handleDeleteTable;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -46,7 +47,7 @@ async function handleDeleteTable(context, args) {
         const tableName = table_name.toUpperCase();
         // ECC fallback — Delete doesn't need payload parsing so we can
         // route through the RFC path unchanged.
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             return handleDeleteTableEcc(context, tableName, transport_request);
         }
         const client = (0, clients_1.createAdtClient)(connection, logger);
@@ -118,6 +119,8 @@ async function handleDeleteTableEcc(context, tableName, transportRequest) {
         await (0, rfcBackend_1.callDdicTabl)(connection, 'DELETE', {
             name: tableName,
             transport: transportRequest,
+            // DeleteTable must never drop a structure of the same name
+            ...((0, ddicDispatch_1.ddicViaDispatch)() ? { payload_json: '{"expect":"TRANSP"}' } : {}),
         });
         logger?.info(`✅ DeleteTable (ECC) completed: ${tableName}`);
         return (0, utils_1.return_response)({

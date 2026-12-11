@@ -1,5 +1,8 @@
+import { isAdtAllowed } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
+import { readDdicViaBridge } from '../../../lib/ddicRead';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { callDdicTablRead } from '../../../lib/rfcBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -39,6 +42,15 @@ export async function handleReadStructure(
     if (!structure_name)
       return return_error(new Error('structure_name is required'));
 
+    if (!isAdtAllowed()) {
+      return await readDdicViaBridge(
+        connection,
+        callDdicTablRead,
+        'structure_name',
+        structure_name,
+        version,
+      );
+    }
     const client = createAdtClient(connection, logger);
     const structureName = structure_name.toUpperCase();
     const obj = client.getStructure();

@@ -1,3 +1,5 @@
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { readCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { return_error, return_response } from '../../../lib/utils';
@@ -40,6 +42,16 @@ export async function handleGetServiceBinding(
   context: HandlerContext,
   args: GetServiceBindingArgs,
 ) {
+  if (getSourceBackend() === 'odata') {
+    return readCdsViaOData(
+      context.connection,
+      'SRVB',
+      'service_binding_name',
+      args?.service_binding_name?.trim() ?? '',
+      'active',
+      'payload',
+    );
+  }
   const { connection, logger } = context;
 
   try {

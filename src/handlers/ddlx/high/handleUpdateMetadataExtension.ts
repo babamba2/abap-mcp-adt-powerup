@@ -2,6 +2,8 @@
  * UpdateMetadataExtension Handler - ABAP Metadata Extension Update via ADT API
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { saveCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -59,6 +61,15 @@ export async function handleUpdateMetadataExtension(
   context: HandlerContext,
   params: any,
 ) {
+  if (getSourceBackend() === 'odata') {
+    return saveCdsViaOData(context.connection, {
+      type: 'DDLX',
+      name: params?.name,
+      source: params?.source_code,
+      transport: params?.transport_request,
+      activate: params?.activate !== false,
+    });
+  }
   const { connection, logger } = context;
   const args: UpdateMetadataExtensionArgs = params;
   if (!args.name || !args.source_code) {

@@ -9,6 +9,11 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import {
+  ddicViaDispatch,
+  domainChangesPayload,
+  usesDdicBridge,
+} from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicActivate,
@@ -159,7 +164,7 @@ export async function handleUpdateDomain(
     const domainName = typedArgs.domain_name.toUpperCase();
 
     // ECC fallback — see handleCreateDomain for rationale.
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       return handleUpdateDomainEcc(context, typedArgs, domainName);
     }
 
@@ -342,7 +347,10 @@ async function handleUpdateDomainEcc(
     DDTEXT: fv.text,
   }));
 
-  const payload_json = JSON.stringify({ dd01v, dd07v });
+  // S/4 odata updates the current definition: send only what was passed
+  const payload_json = ddicViaDispatch()
+    ? domainChangesPayload(args, domainName)
+    : JSON.stringify({ dd01v, dd07v });
 
   try {
     logger?.info(`ECC: updating domain ${domainName} via ZMCP_ADT_DDIC_DOMA`);

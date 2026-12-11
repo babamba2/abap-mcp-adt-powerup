@@ -1,5 +1,8 @@
+import { isAdtAllowed } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
+import { readDdicViaBridge } from '../../../lib/ddicRead';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { callDdicTablRead } from '../../../lib/rfcBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -38,6 +41,15 @@ export async function handleReadTable(
     const { table_name, version = 'active' } = args;
     if (!table_name) return return_error(new Error('table_name is required'));
 
+    if (!isAdtAllowed()) {
+      return await readDdicViaBridge(
+        connection,
+        callDdicTablRead,
+        'table_name',
+        table_name,
+        version,
+      );
+    }
     const client = createAdtClient(connection, logger);
     const tableName = table_name.toUpperCase();
     const obj = client.getTable();

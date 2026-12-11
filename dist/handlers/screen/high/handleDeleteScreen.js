@@ -8,7 +8,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleDeleteScreen = handleDeleteScreen;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 const ACCEPT_LOCK = 'application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result;q=0.8, application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result2;q=0.9';
 exports.TOOL_DEFINITION = {
@@ -45,23 +47,37 @@ async function handleDeleteScreen(context, params) {
     const programUrl = `/sap/bc/adt/programs/programs/${encodedProgram}`;
     logger?.info(`Deleting screen: ${programName}/${args.screen_number}`);
     let lockHandle;
+    // odata: no lock is held between calls; the write locks inside SAP
+    const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
     try {
         // Lock program
-        const lockResponse = await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=LOCK&accessMode=MODIFY`, 'POST', 'default', null, undefined, { Accept: ACCEPT_LOCK });
-        const parser = new fast_xml_parser_1.XMLParser({
-            ignoreAttributes: false,
-            attributeNamePrefix: '',
-        });
-        const parsed = parser.parse(lockResponse.data || '');
-        lockHandle =
-            parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-                lockResponse.headers?.['x-sap-adt-lock-handle'];
+        if (!odata) {
+            const lockResponse = await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=LOCK&accessMode=MODIFY`, 'POST', 'default', null, undefined, { Accept: ACCEPT_LOCK });
+            const parser = new fast_xml_parser_1.XMLParser({
+                ignoreAttributes: false,
+                attributeNamePrefix: '',
+            });
+            const parsed = parser.parse(lockResponse.data || '');
+            lockHandle =
+                parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+                    lockResponse.headers?.['x-sap-adt-lock-handle'];
+        }
         // Delete via RFC
-        await (0, rfcBackend_1.callDispatch)(connection, 'DYNPRO_DELETE', {
-            program: programName,
-            dynpro: args.screen_number,
-            transport: args.transport_request ?? '',
-        });
+        const base = odata
+            ? await (0, sourceWrite_1.snapshotViaOData)(connection, programName, 'DYNPRO', {
+                dynpro: args.screen_number,
+            })
+            : '';
+        if (odata) {
+            await (0, sourceWrite_1.guardedWriteViaOData)(connection, 'DYNPRO_DELETE', programName, { dynpro: args.screen_number }, base, { transport: args.transport_request, dynpro: args.screen_number });
+        }
+        else {
+            await (0, rfcBackend_1.callDispatch)(connection, 'DYNPRO_DELETE', {
+                program: programName,
+                dynpro: args.screen_number,
+                transport: args.transport_request ?? '',
+            });
+        }
         // Unlock
         if (lockHandle) {
             await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`, 'POST', 'default');

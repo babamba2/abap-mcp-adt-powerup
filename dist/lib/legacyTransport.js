@@ -126,10 +126,10 @@ async function readTableViaSoap(connection, table, fields, where) {
 /** Request numbers per E07T read, so the WHERE clause stays small. */
 const TEXT_CHUNK = 100;
 /** E07T descriptions, logon language first; returns a lookup by number. */
-async function readTexts(connection, numbers) {
+async function readTexts(connection, numbers, read) {
     const texts = [];
     for (let i = 0; i < numbers.length; i += TEXT_CHUNK) {
-        texts.push(...(await readTableViaSoap(connection, 'E07T', ['TRKORR', 'LANGU', 'AS4TEXT'], inClause('TRKORR', numbers.slice(i, i + TEXT_CHUNK)))));
+        texts.push(...(await read(connection, 'E07T', ['TRKORR', 'LANGU', 'AS4TEXT'], inClause('TRKORR', numbers.slice(i, i + TEXT_CHUNK)))));
     }
     const logon = (process.env.SAP_LANGUAGE || '').toUpperCase().slice(0, 1);
     return (nr) => {
@@ -141,9 +141,9 @@ async function readTexts(connection, numbers) {
  * Reads one transport request (or task) with its tasks and objects.
  * Returns null when E070 has no such request.
  */
-async function readTransportLegacy(connection, trNumber, includeObjects, includeTasks) {
+async function readTransportLegacy(connection, trNumber, includeObjects, includeTasks, read = readTableViaSoap) {
     const nr = trNumber.toUpperCase();
-    const headers = await readTableViaSoap(connection, 'E070', [
+    const headers = await read(connection, 'E070', [
         'TRKORR',
         'TRFUNCTION',
         'TRSTATUS',
@@ -158,10 +158,10 @@ async function readTransportLegacy(connection, trNumber, includeObjects, include
         return null;
     const tasks = headers.filter((h) => h.STRKORR === nr);
     const numbers = [nr, ...tasks.map((t) => t.TRKORR)];
-    const textOf = await readTexts(connection, numbers);
+    const textOf = await readTexts(connection, numbers, read);
     let objects = [];
     if (includeObjects || includeTasks) {
-        const rows = await readTableViaSoap(connection, 'E071', ['TRKORR', 'AS4POS', 'PGMID', 'OBJECT', 'LOCKFLAG', 'OBJ_NAME'], inClause('TRKORR', numbers));
+        const rows = await read(connection, 'E071', ['TRKORR', 'AS4POS', 'PGMID', 'OBJECT', 'LOCKFLAG', 'OBJ_NAME'], inClause('TRKORR', numbers));
         objects = rows.map((r) => ({
             name: r.OBJ_NAME,
             type: r.OBJECT,
@@ -213,12 +213,12 @@ async function readTransportLegacy(connection, trNumber, includeObjects, include
  * Lists a user's transport requests (not tasks), like the ADT transport
  * organizer list: modifiable only (status D / L) unless told otherwise.
  */
-async function listTransportsLegacy(connection, user, modifiableOnly) {
+async function listTransportsLegacy(connection, user, modifiableOnly, read = readTableViaSoap) {
     const status = modifiableOnly
         ? ` AND ( TRSTATUS = 'D' OR TRSTATUS = 'L' )`
         : '';
-    const rows = await readTableViaSoap(connection, 'E070', ['TRKORR', 'TRFUNCTION', 'TRSTATUS', 'TARSYSTEM', 'AS4USER'], `AS4USER = '${user.toUpperCase()}' AND STRKORR = ' '${status}`);
-    const textOf = await readTexts(connection, rows.map((r) => r.TRKORR));
+    const rows = await read(connection, 'E070', ['TRKORR', 'TRFUNCTION', 'TRSTATUS', 'TARSYSTEM', 'AS4USER'], `AS4USER = '${user.toUpperCase()}' AND STRKORR = ' '${status}`);
+    const textOf = await readTexts(connection, rows.map((r) => r.TRKORR), read);
     return rows
         .map((r) => ({
         number: r.TRKORR,

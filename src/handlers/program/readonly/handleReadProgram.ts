@@ -1,5 +1,7 @@
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { isSourceNotFound, readSource } from '../../../lib/sourceBackend';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -41,8 +43,11 @@ export async function handleReadProgram(
     if (!program_name)
       return return_error(new Error('program_name is required'));
 
-    const client = createAdtClient(connection, logger);
     const programName = program_name.toUpperCase();
+    if (getSourceBackend() === 'odata') {
+      return await readProgramViaDispatcher(context, programName, version);
+    }
+    const client = createAdtClient(connection, logger);
     const obj = client.getProgram();
 
     let source_code: string | null = null;
@@ -140,6 +145,45 @@ export async function handleReadProgram(
   } catch (error: any) {
     return return_error(error);
   }
+}
+
+/** Same answer shape; the dispatcher has no ADT metadata XML (metadata: null). */
+async function readProgramViaDispatcher(
+  context: HandlerContext,
+  programName: string,
+  version: 'active' | 'inactive',
+) {
+  for (const type of ['PROG', 'INCL'] as const) {
+    try {
+      const read = await readSource(
+        context.connection,
+        type,
+        programName,
+        version,
+      );
+      return return_response({
+        data: JSON.stringify(
+          {
+            success: true,
+            program_name: programName,
+            object_type: read.type === 'INCL' ? 'PROG/I' : 'PROG/P',
+            version,
+            source_code: read.source,
+            metadata: null,
+          },
+          null,
+          2,
+        ),
+      } as AxiosResponse);
+    } catch (e) {
+      if (!isSourceNotFound(e)) throw e;
+    }
+  }
+  return return_error(
+    new Error(
+      `Program or include ${programName} not found (version ${version}).`,
+    ),
+  );
 }
 
 function safeStringify(data: unknown): string {

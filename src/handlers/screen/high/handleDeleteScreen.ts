@@ -5,8 +5,13 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDispatch } from '../../../lib/rfcBackend';
+import {
+  guardedWriteViaOData,
+  snapshotViaOData,
+} from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -69,34 +74,54 @@ export async function handleDeleteScreen(context: HandlerContext, params: any) {
   logger?.info(`Deleting screen: ${programName}/${args.screen_number}`);
 
   let lockHandle: string | undefined;
+  // odata: no lock is held between calls; the write locks inside SAP
+  const odata = getSourceBackend() === 'odata';
 
   try {
     // Lock program
-    const lockResponse = await makeAdtRequestWithTimeout(
-      connection,
-      `${programUrl}?_action=LOCK&accessMode=MODIFY`,
-      'POST',
-      'default',
-      null,
-      undefined,
-      { Accept: ACCEPT_LOCK },
-    );
+    if (!odata) {
+      const lockResponse = await makeAdtRequestWithTimeout(
+        connection,
+        `${programUrl}?_action=LOCK&accessMode=MODIFY`,
+        'POST',
+        'default',
+        null,
+        undefined,
+        { Accept: ACCEPT_LOCK },
+      );
 
-    const parser = new XMLParser({
-      ignoreAttributes: false,
-      attributeNamePrefix: '',
-    });
-    const parsed = parser.parse(lockResponse.data || '');
-    lockHandle =
-      parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-      lockResponse.headers?.['x-sap-adt-lock-handle'];
+      const parser = new XMLParser({
+        ignoreAttributes: false,
+        attributeNamePrefix: '',
+      });
+      const parsed = parser.parse(lockResponse.data || '');
+      lockHandle =
+        parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+        lockResponse.headers?.['x-sap-adt-lock-handle'];
+    }
 
     // Delete via RFC
-    await callDispatch(connection, 'DYNPRO_DELETE', {
-      program: programName,
-      dynpro: args.screen_number,
-      transport: args.transport_request ?? '',
-    });
+    const base = odata
+      ? await snapshotViaOData(connection, programName, 'DYNPRO', {
+          dynpro: args.screen_number,
+        })
+      : '';
+    if (odata) {
+      await guardedWriteViaOData(
+        connection,
+        'DYNPRO_DELETE',
+        programName,
+        { dynpro: args.screen_number },
+        base,
+        { transport: args.transport_request, dynpro: args.screen_number },
+      );
+    } else {
+      await callDispatch(connection, 'DYNPRO_DELETE', {
+        program: programName,
+        dynpro: args.screen_number,
+        transport: args.transport_request ?? '',
+      });
+    }
 
     // Unlock
     if (lockHandle) {

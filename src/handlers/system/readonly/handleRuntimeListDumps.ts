@@ -1,6 +1,8 @@
 import { AdtRuntimeClient } from '@babamba2/mcp-abap-adt-clients';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { legacyDumpSupplement } from '../../../lib/legacyDumps';
+import { odataListDumps } from '../../../lib/sourceDiag';
 import { return_error, return_response } from '../../../lib/utils';
 import { parseRuntimePayloadToJson } from './runtimePayloadParser';
 
@@ -194,6 +196,26 @@ export async function handleRuntimeListDumps(
   const { connection, logger } = context;
 
   try {
+    if (getSourceBackend() === 'odata') {
+      if (args?.skip) {
+        throw new Error(
+          'SAP_SOURCE_BACKEND=odata: skip is not supported; narrow date_from / date_to / user instead.',
+        );
+      }
+      const list = await odataListDumps(connection, {
+        from: args?.date_from,
+        to: args?.date_to,
+        user: args?.user,
+        maxRows: args?.top,
+      });
+      return return_response({
+        data: JSON.stringify(
+          { success: true, user_filter: args?.user || null, ...list },
+          null,
+          2,
+        ),
+      } as any);
+    }
     const runtimeClient = new AdtRuntimeClient(connection, logger);
     const { user, inlinecount, top, skip, orderby, include_summary } =
       args || {};

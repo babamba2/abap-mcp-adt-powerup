@@ -8,7 +8,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleDeleteGuiStatus = handleDeleteGuiStatus;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 const ACCEPT_LOCK = 'application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result;q=0.8, application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result2;q=0.9';
 exports.TOOL_DEFINITION = {
@@ -49,22 +51,29 @@ async function handleDeleteGuiStatus(context, params) {
     const programUrl = `/sap/bc/adt/programs/programs/${encodedProgram}`;
     logger?.info(`Deleting GUI status: ${programName}/${statusName}`);
     let lockHandle;
+    // odata: no lock is held between calls; the write locks inside SAP
+    const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
     try {
         // Lock program
-        const lockResponse = await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=LOCK&accessMode=MODIFY`, 'POST', 'default', null, undefined, { Accept: ACCEPT_LOCK });
-        const parser = new fast_xml_parser_1.XMLParser({
-            ignoreAttributes: false,
-            attributeNamePrefix: '',
-        });
-        const parsed = parser.parse(lockResponse.data || '');
-        lockHandle =
-            parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-                lockResponse.headers?.['x-sap-adt-lock-handle'];
+        if (!odata) {
+            const lockResponse = await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=LOCK&accessMode=MODIFY`, 'POST', 'default', null, undefined, { Accept: ACCEPT_LOCK });
+            const parser = new fast_xml_parser_1.XMLParser({
+                ignoreAttributes: false,
+                attributeNamePrefix: '',
+            });
+            const parsed = parser.parse(lockResponse.data || '');
+            lockHandle =
+                parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+                    lockResponse.headers?.['x-sap-adt-lock-handle'];
+        }
         // Source-level delete: RS_CUA_DELETE (the FM behind the CUA_DELETE
         // dispatcher action) only removes the runtime load from RS38L_INCL,
         // it does NOT edit rsmpe_stat/rsmpe_titt/rsmpe_staf. To actually
         // remove a status from the source we fetch the current CUA, drop
         // the matching STA/TIT/SET rows, and CUA_WRITE the result back.
+        const base = odata
+            ? await (0, sourceWrite_1.snapshotViaOData)(connection, programName, 'CUA')
+            : '';
         const { result: cuaResult } = await (0, rfcBackend_1.callDispatch)(connection, 'CUA_FETCH', {
             program: programName,
         });
@@ -81,10 +90,15 @@ async function handleDeleteGuiStatus(context, params) {
         if (cua.STA.length === staBefore.length) {
             throw new Error(`GUI Status ${statusName} not found in program ${programName}.`);
         }
-        await (0, rfcBackend_1.callDispatch)(connection, 'CUA_WRITE', {
-            program: programName,
-            cua_data: JSON.stringify(cua),
-        });
+        if (odata) {
+            await (0, sourceWrite_1.guardedWriteViaOData)(connection, 'CUA_WRITE', programName, { cua_data: JSON.stringify(cua) }, base, { transport: args.transport_request });
+        }
+        else {
+            await (0, rfcBackend_1.callDispatch)(connection, 'CUA_WRITE', {
+                program: programName,
+                cua_data: JSON.stringify(cua),
+            });
+        }
         // Unlock program
         if (lockHandle) {
             await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`, 'POST', 'default');

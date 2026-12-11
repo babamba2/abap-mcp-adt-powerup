@@ -8,6 +8,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicActivate,
@@ -168,7 +169,7 @@ export async function handleCreateDomain(
     // on BASIS < 7.50. Route through the ZMCP_ADT_DDIC_DOMA OData
     // FunctionImport which calls DDIF_DOMA_PUT + DDIF_DOMA_ACTIVATE
     // server-side (see sc4sap/abap/zmcp_adt_ddic_doma_ecc.abap).
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       return handleCreateDomainEcc(context, typedArgs, domainName);
     }
 

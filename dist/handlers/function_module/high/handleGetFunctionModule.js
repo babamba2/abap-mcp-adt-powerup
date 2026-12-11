@@ -8,7 +8,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetFunctionModule = handleGetFunctionModule;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const sourceOutput_1 = require("../../../lib/sourceOutput");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -55,14 +57,28 @@ async function handleGetFunctionModule(context, args) {
         if (!function_module_name || !function_group_name) {
             return (0, utils_1.return_error)(new Error('function_module_name and function_group_name are required'));
         }
-        const client = (0, clients_1.createAdtClient)(connection, logger);
+        const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
         const functionModuleName = function_module_name.toUpperCase();
         const functionGroupName = function_group_name.toUpperCase();
         logger?.info(`Reading function module ${functionModuleName} in ${functionGroupName}, version: ${version}`);
         try {
-            // Read function module using AdtClient
-            const functionModuleObject = client.getFunctionModule();
-            const readResult = await functionModuleObject.read({ functionModuleName, functionGroupName }, version);
+            let readResult;
+            if (odata) {
+                const read = await (0, sourceBackend_1.readSource)(connection, 'FUNC', functionModuleName, version);
+                // ADT answers 404 for a module outside the named group
+                const group = read.function_group?.toUpperCase();
+                if (group && group !== functionGroupName) {
+                    return (0, utils_1.return_error)(new Error(`FunctionModule ${functionModuleName} not found.`));
+                }
+                readResult = {
+                    readResult: { data: read.source, status: 200, statusText: 'OK' },
+                };
+            }
+            else {
+                readResult = await (0, clients_1.createAdtClient)(connection, logger)
+                    .getFunctionModule()
+                    .read({ functionModuleName, functionGroupName }, version);
+            }
             if (!readResult || !readResult.readResult) {
                 throw new Error(`FunctionModule ${functionModuleName} not found`);
             }
@@ -110,7 +126,7 @@ async function handleGetFunctionModule(context, args) {
             logger?.error(`Error reading function module ${functionModuleName}: ${error?.message || error}`);
             // Parse error message
             let errorMessage = `Failed to read function module: ${error.message || String(error)}`;
-            if (error.response?.status === 404) {
+            if (error.response?.status === 404 || (0, sourceBackend_1.isSourceNotFound)(error)) {
                 errorMessage = `FunctionModule ${functionModuleName} not found.`;
             }
             else if (error.response?.status === 423) {

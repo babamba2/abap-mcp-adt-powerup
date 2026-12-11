@@ -6,6 +6,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicDoma,
@@ -66,7 +67,7 @@ export async function handleDeleteDomain(
     const domainName = domain_name.toUpperCase();
 
     // ECC fallback — see handleCreateDomain for rationale.
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       return handleDeleteDomainEcc(context, domainName, transport_request);
     }
 

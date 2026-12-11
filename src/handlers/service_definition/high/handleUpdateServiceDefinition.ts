@@ -8,6 +8,8 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { saveCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -68,6 +70,15 @@ export async function handleUpdateServiceDefinition(
   context: HandlerContext,
   args: UpdateServiceDefinitionArgs,
 ) {
+  if (getSourceBackend() === 'odata') {
+    return saveCdsViaOData(context.connection, {
+      type: 'SRVD',
+      name: args?.service_definition_name,
+      source: args?.source_code,
+      transport: args?.transport_request,
+      activate: args?.activate !== false,
+    });
+  }
   const { connection, logger } = context;
   try {
     const {

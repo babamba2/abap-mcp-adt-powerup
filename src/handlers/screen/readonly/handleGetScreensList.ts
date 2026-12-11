@@ -6,8 +6,13 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import {
+  isSourceNotFound,
+  listScreenNumbers,
+} from '../../../lib/sourceBackend';
 import {
   type AxiosResponse,
   isCloudConnection,
@@ -53,6 +58,23 @@ export async function handleGetScreensList(
 
     const programName = program_name.toUpperCase();
     logger?.info(`Listing screens for program: ${programName}`);
+
+    if (getSourceBackend() === 'odata') {
+      const list = await listScreenNumbers(connection, programName);
+      return return_response({
+        data: JSON.stringify(
+          {
+            success: true,
+            program_name: programName,
+            total_screens: list.screens.length,
+            screens: list.screens.map((n) => ({ screen_number: n })),
+            ...(list.truncated ? { truncated: true } : {}),
+          },
+          null,
+          2,
+        ),
+      } as AxiosResponse);
+    }
 
     const client = createAdtClient(connection, logger);
     const response = await client
@@ -122,7 +144,7 @@ export async function handleGetScreensList(
     } as AxiosResponse);
   } catch (error: any) {
     let errorMessage = error instanceof Error ? error.message : String(error);
-    if (error.response?.status === 404) {
+    if (error.response?.status === 404 || isSourceNotFound(error)) {
       errorMessage = `Program ${args?.program_name} not found.`;
     }
     logger?.error(`Error listing screens: ${errorMessage}`);

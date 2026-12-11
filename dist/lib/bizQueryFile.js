@@ -156,7 +156,11 @@ function writeBizEnvelope(env, now = new Date()) {
         const target = (0, sourceOutput_1.safeOutputPath)(path.join(exports.BIZ_OUTPUT_SUBDIR, name));
         fs.mkdirSync(path.dirname(target), { recursive: true });
         try {
-            fs.writeFileSync(target, body, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+            fs.writeFileSync(target, body, {
+                encoding: 'utf8',
+                flag: 'wx',
+                mode: 0o600,
+            });
             return target;
         }
         catch (e) {

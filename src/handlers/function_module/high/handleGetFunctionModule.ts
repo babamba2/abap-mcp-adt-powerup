@@ -5,8 +5,10 @@
  * Supports both active and inactive versions.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { isSourceNotFound, readSource } from '../../../lib/sourceBackend';
 import {
   isFileOutput,
   OUTPUT_PARAM_DESCRIPTION,
@@ -85,7 +87,7 @@ export async function handleGetFunctionModule(
       );
     }
 
-    const client = createAdtClient(connection, logger);
+    const odata = getSourceBackend() === 'odata';
     const functionModuleName = function_module_name.toUpperCase();
     const functionGroupName = function_group_name.toUpperCase();
 
@@ -94,12 +96,32 @@ export async function handleGetFunctionModule(
     );
 
     try {
-      // Read function module using AdtClient
-      const functionModuleObject = client.getFunctionModule();
-      const readResult = await functionModuleObject.read(
-        { functionModuleName, functionGroupName },
-        version as 'active' | 'inactive',
-      );
+      let readResult: any;
+      if (odata) {
+        const read = await readSource(
+          connection,
+          'FUNC',
+          functionModuleName,
+          version,
+        );
+        // ADT answers 404 for a module outside the named group
+        const group = read.function_group?.toUpperCase();
+        if (group && group !== functionGroupName) {
+          return return_error(
+            new Error(`FunctionModule ${functionModuleName} not found.`),
+          );
+        }
+        readResult = {
+          readResult: { data: read.source, status: 200, statusText: 'OK' },
+        };
+      } else {
+        readResult = await createAdtClient(connection, logger)
+          .getFunctionModule()
+          .read(
+            { functionModuleName, functionGroupName },
+            version as 'active' | 'inactive',
+          );
+      }
 
       if (!readResult || !readResult.readResult) {
         throw new Error(`FunctionModule ${functionModuleName} not found`);
@@ -162,7 +184,7 @@ export async function handleGetFunctionModule(
       // Parse error message
       let errorMessage = `Failed to read function module: ${error.message || String(error)}`;
 
-      if (error.response?.status === 404) {
+      if (error.response?.status === 404 || isSourceNotFound(error)) {
         errorMessage = `FunctionModule ${functionModuleName} not found.`;
       } else if (error.response?.status === 423) {
         errorMessage = `FunctionModule ${functionModuleName} is locked by another user.`;

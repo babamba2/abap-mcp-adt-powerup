@@ -5,8 +5,10 @@
  * Supports both active and inactive versions.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { odataObjectAnswer } from '../../../lib/sourceBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -61,6 +63,17 @@ export async function handleGetBehaviorImplementation(
     if (!behavior_implementation_name) {
       return return_error(
         new Error('behavior_implementation_name is required'),
+      );
+    }
+
+    if (getSourceBackend() === 'odata') {
+      return await odataObjectAnswer(
+        connection,
+        'CCIMP',
+        'behavior_implementation_name',
+        behavior_implementation_name,
+        version,
+        'behavior_implementation_data',
       );
     }
 

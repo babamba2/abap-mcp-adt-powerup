@@ -10,7 +10,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleDeleteTextElement = handleDeleteTextElement;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const textpoolTransport_1 = require("../../../lib/textpoolTransport");
 const utils_1 = require("../../../lib/utils");
 const ACCEPT_LOCK = 'application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result;q=0.8, application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result2;q=0.9';
@@ -79,19 +81,27 @@ async function handleDeleteTextElement(context, params) {
     const programUrl = `/sap/bc/adt/programs/programs/${encodedProgram}`;
     logger?.info(`Deleting text element: ${programName} ${textType}/${rowKey || '(wipe)'}${language ? ` [${language}]` : ''}`);
     let lockHandle;
+    // odata: no lock is held between calls; the write locks inside SAP
+    const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
     try {
-        const lockResponse = await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=LOCK&accessMode=MODIFY`, 'POST', 'default', null, undefined, { Accept: ACCEPT_LOCK });
-        const parser = new fast_xml_parser_1.XMLParser({
-            ignoreAttributes: false,
-            attributeNamePrefix: '',
-        });
-        const parsed = parser.parse(lockResponse.data || '');
-        lockHandle =
-            parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-                lockResponse.headers?.['x-sap-adt-lock-handle'];
-        if (!lockHandle) {
-            throw new Error(`Failed to obtain lock handle for program ${programName}`);
+        if (!odata) {
+            const lockResponse = await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=LOCK&accessMode=MODIFY`, 'POST', 'default', null, undefined, { Accept: ACCEPT_LOCK });
+            const parser = new fast_xml_parser_1.XMLParser({
+                ignoreAttributes: false,
+                attributeNamePrefix: '',
+            });
+            const parsed = parser.parse(lockResponse.data || '');
+            lockHandle =
+                parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+                    lockResponse.headers?.['x-sap-adt-lock-handle'];
+            if (!lockHandle) {
+                throw new Error(`Failed to obtain lock handle for program ${programName}`);
+            }
         }
+        // what the write will compare against: taken before the read
+        const base = odata
+            ? await (0, sourceWrite_1.snapshotViaOData)(connection, programName, 'TEXT', { language })
+            : '';
         const { result: fetched } = await (0, rfcBackend_1.callTextpool)(connection, 'READ', {
             program: programName,
             language,
@@ -119,15 +129,31 @@ async function handleDeleteTextElement(context, params) {
             throw new Error(`Text element not found: ${programName} ${textType}/${rowKey || '(wipe)'}`);
         }
         // LIMU REPT on the request first — INSERT TEXTPOOL records nothing.
-        const transport = await (0, textpoolTransport_1.recordTextpoolTransport)(connection, programName, args.transport_request);
-        await (0, rfcBackend_1.callTextpool)(connection, 'WRITE', {
-            program: programName,
-            language,
-            textpool_json: JSON.stringify(kept),
-        });
-        await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`, 'POST', 'default');
-        lockHandle = undefined;
-        if (shouldActivate) {
+        let transport;
+        if (odata) {
+            const written = await (0, sourceWrite_1.guardedWriteViaOData)(connection, 'TEXTPOOL_WRITE', programName, { language, textpool_json: JSON.stringify(kept) }, base, { transport: args.transport_request, language });
+            transport = {
+                recorded: written.recorded,
+                korrnum: written.korrnum,
+                local: written.local,
+            };
+        }
+        else {
+            transport = await (0, textpoolTransport_1.recordTextpoolTransport)(connection, programName, args.transport_request);
+            await (0, rfcBackend_1.callTextpool)(connection, 'WRITE', {
+                program: programName,
+                language,
+                textpool_json: JSON.stringify(kept),
+            });
+        }
+        if (lockHandle) {
+            await (0, utils_1.makeAdtRequestWithTimeout)(connection, `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`, 'POST', 'default');
+            lockHandle = undefined;
+        }
+        if (shouldActivate && odata) {
+            await (0, sourceWrite_1.activateAfterWrite)(connection, programName);
+        }
+        else if (shouldActivate) {
             const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUrl}" adtcore:name="${programName}"/></adtcore:objectReferences>`;
             await (0, utils_1.makeAdtRequestWithTimeout)(connection, '/sap/bc/adt/activation', 'POST', 'long', activationXml, { method: 'activate', preauditRequested: 'true' }, {
                 'Content-Type': 'application/vnd.sap.adt.activation.request+xml; charset=utf-8',

@@ -4,8 +4,10 @@ exports.TOOL_DEFINITION = void 0;
 exports.parseTransactionParam = parseTransactionParam;
 exports.buildTransactionInfo = buildTransactionInfo;
 exports.handleGetTransaction = handleGetTransaction;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
 const legacyTableRead_1 = require("../../../lib/legacyTableRead");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const handleGetSqlQuery_1 = require("./handleGetSqlQuery");
 exports.TOOL_DEFINITION = {
     name: 'GetTransaction',
@@ -108,8 +110,13 @@ async function handleGetTransaction(context, args) {
         if (!unique.length)
             throw new Error('transaction_name or transaction_names is required');
         const where = `TCODE IN (${quoteList(unique)})`;
-        const tstc = await selectRows(connection, logger, 'TSTC', ['TCODE', 'PGMNA', 'DYPNO'], where, unique.length + 1);
-        const tstcp = await selectRows(connection, logger, 'TSTCP', ['TCODE', 'PARAM'], where, unique.length + 1);
+        const rows = (table, fields) => selectRows(connection, logger, table, fields, where, unique.length + 1);
+        const { tstc, tstcp } = (0, adtBlock_1.getSourceBackend)() === 'odata'
+            ? await (0, sourceBackend_1.readTransactionRows)(connection, unique)
+            : {
+                tstc: await rows('TSTC', ['TCODE', 'PGMNA', 'DYPNO']),
+                tstcp: await rows('TSTCP', ['TCODE', 'PARAM']),
+            };
         const transactions = buildTransactionInfo(unique, tstc, tstcp);
         const payload = transactions.length === 1 && !Array.isArray(args?.transaction_names)
             ? { success: true, ...transactions[0] }

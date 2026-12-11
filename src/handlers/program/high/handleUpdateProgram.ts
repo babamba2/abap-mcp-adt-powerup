@@ -5,12 +5,14 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   assertNoCheckErrors,
   runSyntaxCheck,
 } from '../../../lib/preCheckBeforeActivation';
+import { saveViaOData } from '../../../lib/sourceWrite';
 import {
   encodeSapObjectName,
   isCloudConnection,
@@ -85,6 +87,28 @@ export async function handleUpdateProgram(
   );
 
   try {
+    if (getSourceBackend() === 'odata') {
+      const saved = await saveViaOData(connection, {
+        type: 'PROG',
+        name: programName,
+        source: args.source_code,
+        transport: args.transport_request,
+        activate: args.activate === true,
+        baseHash: params.base_sha256,
+      });
+      return return_response({
+        data: JSON.stringify(
+          { ...saved, program_name: programName, type: 'PROG/P' },
+          null,
+          2,
+        ),
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config: {} as any,
+      });
+    }
+
     const client = createAdtClient(connection);
     const shouldActivate = args.activate === true; // Default to false if not specified
     let lockHandle: string | undefined;

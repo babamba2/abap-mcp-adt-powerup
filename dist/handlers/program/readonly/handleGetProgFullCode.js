@@ -76,7 +76,9 @@ exports.TOOL_DEFINITION = void 0;
 exports.findIncludes = findIncludes;
 exports.handleGetProgFullCode = handleGetProgFullCode;
 const path = __importStar(require("node:path"));
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const sourceOutput_1 = require("../../../lib/sourceOutput");
 const utils_1 = require("../../../lib/utils");
 const handleGetInclude_1 = require("../../include/readonly/handleGetInclude");
@@ -169,11 +171,17 @@ async function handleGetProgFullCode(context, args) {
     try {
         const codeObjects = [];
         let mainCode = null;
+        const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
         if (typeUpper === 'PROG/P') {
-            const client = (0, clients_1.createAdtClient)(connection);
-            const progState = await client.getProgram().read({
-                programName: name,
-            });
+            const progState = odata
+                ? {
+                    readResult: {
+                        data: (await (0, sourceBackend_1.readSource)(connection, 'PROG', name)).source,
+                    },
+                }
+                : await (0, clients_1.createAdtClient)(connection)
+                    .getProgram()
+                    .read({ programName: name });
             mainCode = asText(progState?.readResult?.data);
             if (!mainCode) {
                 return {
@@ -195,8 +203,10 @@ async function handleGetProgFullCode(context, args) {
         else if (typeUpper === 'FUGR') {
             // getFunctionGroup().read() returns the group's metadata XML, not its
             // source; the SAPL main program comes from source/main.
-            const response = await (0, utils_1.makeAdtRequestWithTimeout)(connection, `/sap/bc/adt/functions/groups/${(0, utils_1.encodeSapObjectName)(name)}/source/main`, 'GET', 'default');
-            mainCode = asText(response?.data);
+            mainCode = odata
+                ? (await (0, sourceBackend_1.readSource)(connection, 'PROG', (0, sourceBackend_1.functionGroupProgram)(name)))
+                    .source
+                : asText((await (0, utils_1.makeAdtRequestWithTimeout)(connection, `/sap/bc/adt/functions/groups/${(0, utils_1.encodeSapObjectName)(name)}/source/main`, 'GET', 'default'))?.data);
             if (!mainCode) {
                 return {
                     isError: true,

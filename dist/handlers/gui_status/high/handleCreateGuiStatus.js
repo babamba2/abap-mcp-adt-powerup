@@ -8,8 +8,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateGuiStatus = handleCreateGuiStatus;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const cuaSchema_1 = require("../../../lib/cuaSchema");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'CreateGuiStatus',
@@ -79,6 +81,11 @@ async function handleCreateGuiStatus(context, params) {
             TIT: [],
             BIV: [],
         };
+        const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
+        // what the write will compare against: taken before the read
+        const base = odata
+            ? await (0, sourceWrite_1.snapshotViaOData)(connection, programName, 'CUA')
+            : '';
         try {
             const { result } = await (0, rfcBackend_1.callDispatch)(connection, 'CUA_FETCH', {
                 program: programName,
@@ -108,13 +115,21 @@ async function handleCreateGuiStatus(context, params) {
             cuaData.TIT.push({ CODE: statusName, TEXT: args.description });
         }
         // Write back
-        await (0, rfcBackend_1.callDispatch)(connection, 'CUA_WRITE', {
-            program: programName,
-            cua_data: JSON.stringify(cuaData),
-        });
+        if (odata) {
+            await (0, sourceWrite_1.guardedWriteViaOData)(connection, 'CUA_WRITE', programName, { cua_data: JSON.stringify(cuaData) }, base, { transport: args.transport_request });
+        }
+        else {
+            await (0, rfcBackend_1.callDispatch)(connection, 'CUA_WRITE', {
+                program: programName,
+                cua_data: JSON.stringify(cuaData),
+            });
+        }
         logger?.info(`GUI status created: ${programName}/${statusName}`);
         // Activate if requested
-        if (shouldActivate) {
+        if (shouldActivate && odata) {
+            await (0, sourceWrite_1.activateAfterWrite)(connection, programName);
+        }
+        else if (shouldActivate) {
             const encodedProgram = (0, utils_1.encodeSapObjectName)(programName);
             const programUri = `/sap/bc/adt/programs/programs/${encodedProgram}`;
             const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUri}" adtcore:name="${programName}"/></adtcore:objectReferences>`;

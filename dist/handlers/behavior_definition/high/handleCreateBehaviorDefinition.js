@@ -5,6 +5,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateBehaviorDefinition = handleCreateBehaviorDefinition;
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const utils_1 = require("../../../lib/utils");
@@ -50,6 +52,22 @@ exports.TOOL_DEFINITION = {
     },
 };
 async function handleCreateBehaviorDefinition(context, params) {
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        // SAP names a behavior definition after its root entity
+        const root = params?.root_entity?.toUpperCase();
+        if (root && root !== params?.name?.toUpperCase()) {
+            return (0, utils_1.return_error)(new Error(`root_entity ${root} differs from name ${params?.name}: a behavior definition is named after its root entity. Nothing changed.`));
+        }
+        return (0, cdsWrite_1.createCdsViaOData)(context.connection, {
+            type: 'BDEF',
+            name: params?.name,
+            packageName: params?.package_name,
+            transport: params?.transport_request,
+            description: params?.description,
+            implementationType: params?.implementation_type,
+            activate: params?.activate !== false,
+        });
+    }
     const { connection, logger } = context;
     const args = params;
     if (!args.name ||

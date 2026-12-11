@@ -1,5 +1,7 @@
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { odataObjectAnswer } from '../../../lib/sourceBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -37,6 +39,17 @@ export async function handleReadView(
   try {
     const { view_name, version = 'active' } = args;
     if (!view_name) return return_error(new Error('view_name is required'));
+
+    if (getSourceBackend() === 'odata') {
+      return await odataObjectAnswer(
+        connection,
+        'DDLS',
+        'view_name',
+        view_name,
+        version,
+        'source_code',
+      );
+    }
 
     const client = createAdtClient(connection, logger);
     const viewName = view_name.toUpperCase();

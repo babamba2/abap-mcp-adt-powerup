@@ -29,7 +29,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.restoreSelectionPrefix = restoreSelectionPrefix;
 exports.handleWriteTextElementsBulk = handleWriteTextElementsBulk;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const textpoolTransport_1 = require("../../../lib/textpoolTransport");
 const utils_1 = require("../../../lib/utils");
 const MAX_ENTRY_LEN = 132;
@@ -168,10 +170,18 @@ async function handleWriteTextElementsBulk(context, params) {
         ? 'WRITE'
         : 'WRITE_INACTIVE';
     const steps = [];
+    const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
+    if (odata && !shouldActivate) {
+        return (0, utils_1.return_error)(new Error('SAP_SOURCE_BACKEND=odata: activate=false (inactive text pool) has no locked write. Nothing was written. Use activate=true.'));
+    }
     logger?.info(`WriteTextElementsBulk: ${programName} — ${args.text_elements.length} entries (${JSON.stringify(perTypeCount)}); replace_existing=${replaceExisting}; action=${action}`);
     try {
         // Normalize caller input into TPOOL rows.
         const caller = args.text_elements.map((e) => normalizeEntry(e, programName));
+        // what the write will compare against: taken before any read
+        const base = odata
+            ? await (0, sourceWrite_1.snapshotViaOData)(connection, programName, 'TEXT', { language })
+            : '';
         let finalRows;
         if (replaceExisting) {
             finalRows = caller;
@@ -196,16 +206,30 @@ async function handleWriteTextElementsBulk(context, params) {
             finalRows = [...map.values()];
             steps.push('read_existing_for_merge');
         }
-        // LIMU REPT on the request first — INSERT TEXTPOOL records nothing.
-        const transport = await (0, textpoolTransport_1.recordTextpoolTransport)(connection, programName, args.transport_request);
-        if (transport.recorded)
-            steps.push('record_limu_rept');
-        // Single RFC write — regardless of entry count.
-        await (0, rfcBackend_1.callTextpool)(connection, action, {
-            program: programName,
-            language,
-            textpool_json: JSON.stringify(finalRows),
-        });
+        let transport;
+        if (odata) {
+            // one call: lock, compare, record LIMU REPT, write
+            const written = await (0, sourceWrite_1.guardedWriteViaOData)(connection, 'TEXTPOOL_WRITE', programName, { language, textpool_json: JSON.stringify(finalRows) }, base, { transport: args.transport_request, language });
+            transport = {
+                recorded: written.recorded,
+                korrnum: written.korrnum,
+                local: written.local,
+            };
+            if (transport.recorded)
+                steps.push('record_limu_rept');
+        }
+        else {
+            // LIMU REPT on the request first — INSERT TEXTPOOL records nothing.
+            transport = await (0, textpoolTransport_1.recordTextpoolTransport)(connection, programName, args.transport_request);
+            if (transport.recorded)
+                steps.push('record_limu_rept');
+            // Single RFC write — regardless of entry count.
+            await (0, rfcBackend_1.callTextpool)(connection, action, {
+                program: programName,
+                language,
+                textpool_json: JSON.stringify(finalRows),
+            });
+        }
         steps.push(action === 'WRITE' ? 'write_active' : 'write_inactive');
         return (0, utils_1.return_response)({
             data: JSON.stringify({

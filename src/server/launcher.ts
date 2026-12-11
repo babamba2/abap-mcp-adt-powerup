@@ -67,6 +67,7 @@ function hydrateSystemContextFromEnvFile(envFilePath?: string): void {
       'SAP_USERNAME',
       'SAP_CLIENT',
       'SAP_CONNECTION_TYPE',
+      'SAP_SOURCE_BACKEND',
       'SAP_SYSTEM_TYPE',
       'SAP_VERSION',
       'ABAP_RELEASE',

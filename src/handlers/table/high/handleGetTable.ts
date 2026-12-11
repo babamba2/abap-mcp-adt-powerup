@@ -6,6 +6,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDdicTablRead, eccBridgePath } from '../../../lib/rfcBackend';
 import {
@@ -66,7 +67,7 @@ export async function handleGetTable(
     // ECC fallback — standard /sap/bc/adt/ddic/tables endpoint is missing
     // on legacy kernels (BASIS < 7.50). Route through the OData bridge
     // (ZMCP_ADT_DDIC_TABL_READ → DD02L/DD03L/DD02T/DD04T/TADIR).
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       logger?.info(`[ECC bridge] GetTable ${tableName}, version: ${version}`);
       const bridge = await callDdicTablRead(connection, {
         name: tableName,

@@ -6,6 +6,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDdicDomaRead, eccBridgePath } from '../../../lib/rfcBackend';
 import {
@@ -66,7 +67,7 @@ export async function handleGetDomain(
     // ECC fallback — standard /sap/bc/adt/ddic/domains endpoint is missing
     // on legacy kernels (BASIS < 7.50). Route through the OData bridge
     // (ZMCP_ADT_DDIC_DOMA_READ → DD01L/DD01T/DD07L/DD07T/TADIR).
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       logger?.info(`[ECC bridge] GetDomain ${domainName}, version: ${version}`);
       const bridge = await callDdicDomaRead(connection, {
         name: domainName,

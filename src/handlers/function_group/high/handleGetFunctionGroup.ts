@@ -5,8 +5,13 @@
  * Supports both active and inactive versions.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import {
+  isSourceNotFound,
+  readFunctionGroup,
+} from '../../../lib/sourceBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -61,7 +66,7 @@ export async function handleGetFunctionGroup(
       return return_error(new Error('function_group_name is required'));
     }
 
-    const client = createAdtClient(connection, logger);
+    const odata = getSourceBackend() === 'odata';
     const functionGroupName = function_group_name.toUpperCase();
 
     logger?.info(
@@ -69,12 +74,18 @@ export async function handleGetFunctionGroup(
     );
 
     try {
-      // Read function group using AdtClient
-      const functionGroupObject = client.getFunctionGroup();
-      const readResult = await functionGroupObject.read(
-        { functionGroupName },
-        version as 'active' | 'inactive',
-      );
+      // odata: name, description and package (no ADT metadata XML, no version)
+      const readResult = odata
+        ? {
+            readResult: {
+              data: await readFunctionGroup(connection, functionGroupName),
+              status: 200,
+              statusText: 'OK',
+            },
+          }
+        : await createAdtClient(connection, logger)
+            .getFunctionGroup()
+            .read({ functionGroupName }, version as 'active' | 'inactive');
 
       if (!readResult || !readResult.readResult) {
         throw new Error(`FunctionGroup ${functionGroupName} not found`);
@@ -112,7 +123,7 @@ export async function handleGetFunctionGroup(
       // Parse error message
       let errorMessage = `Failed to read function group: ${error.message || String(error)}`;
 
-      if (error.response?.status === 404) {
+      if (error.response?.status === 404 || isSourceNotFound(error)) {
         errorMessage = `FunctionGroup ${functionGroupName} not found.`;
       } else if (error.response?.status === 423) {
         errorMessage = `FunctionGroup ${functionGroupName} is locked by another user.`;

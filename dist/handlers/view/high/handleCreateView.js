@@ -8,6 +8,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateView = handleCreateView;
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const utils_1 = require("../../../lib/utils");
 const transportValidation_js_1 = require("../../../utils/transportValidation.js");
@@ -39,6 +41,16 @@ exports.TOOL_DEFINITION = {
     },
 };
 async function handleCreateView(context, params) {
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        return (0, cdsWrite_1.createCdsViaOData)(context.connection, {
+            type: 'DDLS',
+            name: params?.view_name,
+            packageName: params?.package_name,
+            transport: params?.transport_request,
+            description: params?.description,
+            activate: false,
+        });
+    }
     const { connection, logger } = context;
     const args = params;
     if (!args.view_name || !args.package_name) {

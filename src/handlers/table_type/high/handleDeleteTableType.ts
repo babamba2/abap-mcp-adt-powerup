@@ -4,6 +4,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicTtyp,
@@ -48,7 +49,7 @@ export async function handleDeleteTableType(
   const name = (args?.table_type_name ?? '').toUpperCase();
   if (!name) return return_error(new Error('table_type_name is required'));
   try {
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       await callDdicTtyp(connection, 'DELETE', {
         name,
         transport: args.transport_request,
@@ -60,7 +61,7 @@ export async function handleDeleteTableType(
         transportRequest: args.transport_request,
       });
     }
-    const ecc = process.env.SAP_VERSION?.toUpperCase() === 'ECC';
+    const ecc = usesDdicBridge();
     return return_response({
       data: JSON.stringify(
         {

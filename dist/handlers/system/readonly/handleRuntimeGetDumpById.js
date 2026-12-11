@@ -3,7 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleRuntimeGetDumpById = handleRuntimeGetDumpById;
 const mcp_abap_adt_clients_1 = require("@babamba2/mcp-abap-adt-clients");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const legacyDumps_1 = require("../../../lib/legacyDumps");
+const sourceDiag_1 = require("../../../lib/sourceDiag");
 const utils_1 = require("../../../lib/utils");
 const runtimeDumpFormat_1 = require("./runtimeDumpFormat");
 const runtimePayloadParser_1 = require("./runtimePayloadParser");
@@ -88,6 +90,10 @@ async function handleRuntimeGetDumpById(context, args) {
     try {
         if (!args?.dump_id) {
             throw new Error('Parameter "dump_id" is required');
+        }
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            const dump = await (0, sourceDiag_1.odataGetDump)(connection, args.dump_id);
+            return (0, utils_1.return_response)({ data: JSON.stringify(dump, null, 2) });
         }
         const chapters = Array.isArray(args.chapters)
             ? args.chapters.filter((c) => typeof c === 'string' && c.trim() !== '')

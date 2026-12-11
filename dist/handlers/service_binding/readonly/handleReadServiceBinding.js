@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleReadServiceBinding = handleReadServiceBinding;
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -25,6 +27,9 @@ async function handleReadServiceBinding(context, args) {
         const { service_binding_name } = args;
         if (!service_binding_name)
             return (0, utils_1.return_error)(new Error('service_binding_name is required'));
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            return await (0, cdsWrite_1.readCdsViaOData)(connection, 'SRVB', 'service_binding_name', service_binding_name.trim(), 'active', 'source_code');
+        }
         const client = (0, clients_1.createAdtClient)(connection, logger);
         const bindingName = service_binding_name.trim().toUpperCase();
         const obj = client.getServiceBinding();

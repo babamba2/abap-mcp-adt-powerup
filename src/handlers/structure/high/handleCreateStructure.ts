@@ -8,6 +8,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicActivate,
@@ -217,7 +218,7 @@ export async function handleCreateStructure(
     // A structure is a DD02V row with TABCLASS=INTTAB plus DD03P rows, so
     // it goes through the same ZMCP_ADT_DDIC_TABL FM as tables
     // (DDIF_TABL_PUT), then ZMCP_ADT_DDIC_ACTIVATE type TABL.
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       return await handleCreateStructureEcc(
         context,
         createStructureArgs,

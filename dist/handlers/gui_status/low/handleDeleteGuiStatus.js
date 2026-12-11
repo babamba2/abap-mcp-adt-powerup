@@ -8,6 +8,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleDeleteGuiStatus = handleDeleteGuiStatus;
 const rfcBackend_1 = require("../../../lib/rfcBackend");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'DeleteGuiStatusLow',
@@ -59,6 +60,9 @@ async function handleDeleteGuiStatus(context, args) {
         if ((0, utils_1.isCloudConnection)()) {
             return (0, utils_1.return_error)(new Error('GUI Statuses are not available on cloud systems (ABAP Cloud).'));
         }
+        const refused = (0, sourceWrite_1.odataLowLevelRefusal)('DeleteGuiStatusLow', 'DeleteGuiStatus');
+        if (refused)
+            return (0, utils_1.return_error)(refused);
         if (session_id && session_state) {
             await (0, utils_1.restoreSessionInConnection)(connection, session_id, session_state);
         }

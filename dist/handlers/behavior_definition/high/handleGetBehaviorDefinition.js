@@ -8,6 +8,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetBehaviorDefinition = handleGetBehaviorDefinition;
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -37,6 +39,9 @@ exports.TOOL_DEFINITION = {
  * Uses AdtClient.getBehaviorDefinition().read() - high-level read operation
  */
 async function handleGetBehaviorDefinition(context, args) {
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        return (0, cdsWrite_1.readCdsViaOData)(context.connection, 'BDEF', 'behavior_definition_name', args?.behavior_definition_name ?? '', args?.version ?? 'active', 'behavior_definition_data');
+    }
     const { connection, logger } = context;
     try {
         const { behavior_definition_name, version = 'active' } = args;

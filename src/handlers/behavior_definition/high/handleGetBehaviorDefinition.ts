@@ -5,6 +5,8 @@
  * Supports both active and inactive versions.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { readCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -51,6 +53,16 @@ export async function handleGetBehaviorDefinition(
   context: HandlerContext,
   args: GetBehaviorDefinitionArgs,
 ) {
+  if (getSourceBackend() === 'odata') {
+    return readCdsViaOData(
+      context.connection,
+      'BDEF',
+      'behavior_definition_name',
+      args?.behavior_definition_name ?? '',
+      args?.version ?? 'active',
+      'behavior_definition_data',
+    );
+  }
   const { connection, logger } = context;
   try {
     const { behavior_definition_name, version = 'active' } =

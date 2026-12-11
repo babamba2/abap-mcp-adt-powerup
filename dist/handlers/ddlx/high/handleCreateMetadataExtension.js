@@ -5,6 +5,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateMetadataExtension = handleCreateMetadataExtension;
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const utils_1 = require("../../../lib/utils");
@@ -41,6 +43,16 @@ exports.TOOL_DEFINITION = {
     },
 };
 async function handleCreateMetadataExtension(context, params) {
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        return (0, cdsWrite_1.createCdsViaOData)(context.connection, {
+            type: 'DDLX',
+            name: params?.name,
+            packageName: params?.package_name,
+            transport: params?.transport_request,
+            description: params?.description,
+            activate: params?.activate !== false,
+        });
+    }
     const { connection, logger } = context;
     const args = params;
     if (!args.name || !args.package_name) {

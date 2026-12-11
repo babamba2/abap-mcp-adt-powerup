@@ -5,8 +5,10 @@
  * Supports both active and inactive versions.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { isSourceNotFound, readSource } from '../../../lib/sourceBackend';
 import {
   isFileOutput,
   OUTPUT_PARAM_DESCRIPTION,
@@ -73,18 +75,24 @@ export async function handleGetProgram(
       return return_error(new Error('program_name is required'));
     }
 
-    const client = createAdtClient(connection, logger);
+    const odata = getSourceBackend() === 'odata';
     const programName = program_name.toUpperCase();
 
     logger?.info(`Reading program ${programName}, version: ${version}`);
 
     try {
-      // Read program using AdtClient
-      const programObject = client.getProgram();
-      const readResult = await programObject.read(
-        { programName },
-        version as 'active' | 'inactive',
-      );
+      const readResult = odata
+        ? {
+            readResult: {
+              data: (await readSource(connection, 'PROG', programName, version))
+                .source,
+              status: 200,
+              statusText: 'OK',
+            },
+          }
+        : await createAdtClient(connection, logger)
+            .getProgram()
+            .read({ programName }, version as 'active' | 'inactive');
 
       if (!readResult || !readResult.readResult) {
         throw new Error(`Program ${programName} not found`);
@@ -136,7 +144,7 @@ export async function handleGetProgram(
       // Parse error message
       let errorMessage = `Failed to read program: ${error.message || String(error)}`;
 
-      if (error.response?.status === 404) {
+      if (error.response?.status === 404 || isSourceNotFound(error)) {
         errorMessage = `Program ${programName} not found.`;
       } else if (error.response?.status === 423) {
         errorMessage = `Program ${programName} is locked by another user.`;

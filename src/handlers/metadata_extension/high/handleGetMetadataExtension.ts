@@ -5,8 +5,10 @@
  * Supports both active and inactive versions.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { odataObjectAnswer } from '../../../lib/sourceBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -59,6 +61,17 @@ export async function handleGetMetadataExtension(
     // Validation
     if (!metadata_extension_name) {
       return return_error(new Error('metadata_extension_name is required'));
+    }
+
+    if (getSourceBackend() === 'odata') {
+      return await odataObjectAnswer(
+        connection,
+        'DDLX',
+        'metadata_extension_name',
+        metadata_extension_name,
+        version,
+        'metadata_extension_data',
+      );
     }
 
     const client = createAdtClient(connection, logger);

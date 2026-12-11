@@ -26,7 +26,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetTransport = handleGetTransport;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const legacyTransport_1 = require("../../../lib/legacyTransport");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const systemContext_1 = require("../../../lib/systemContext");
 const utils_1 = require("../../../lib/utils");
 const ACCEPT_ORGANIZER_V1 = 'application/vnd.sap.adt.transportorganizer.v1+xml, application/vnd.sap.adt.transportorganizertree.v1+xml';
@@ -242,9 +244,16 @@ async function handleGetTransport(context, args) {
         const sessionUser = (0, systemContext_1.getSystemContext)().responsible || process.env.SAP_USERNAME || '';
         const owner = typedArgs.owner || '';
         const headers = { Accept: ACCEPT_ORGANIZER_V1 };
-        if ((0, legacyTransport_1.needsLegacyTransportRead)()) {
-            logger?.debug(`GetTransport: BASIS < 7.40 — E070/E071 read for ${trNumber}`);
-            const legacy = await (0, legacyTransport_1.readTransportLegacy)(connection, trNumber, includeObjects, includeTasks);
+        const odata = (0, adtBlock_1.getSourceBackend)() === 'odata';
+        if (odata || (0, legacyTransport_1.needsLegacyTransportRead)()) {
+            logger?.debug(`GetTransport: E070/E071 read for ${trNumber}`);
+            const cts = odata
+                ? await (0, sourceBackend_1.readCtsTables)(connection, {
+                    action: 'TRANSPORT',
+                    name: trNumber.toUpperCase(),
+                })
+                : undefined;
+            const legacy = await (0, legacyTransport_1.readTransportLegacy)(connection, trNumber, includeObjects, includeTasks, cts?.read);
             if (!legacy) {
                 throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `Transport ${trNumber} not found (E070).`);
             }
@@ -254,7 +263,10 @@ async function handleGetTransport(context, args) {
                     transport_number: trNumber.toUpperCase(),
                     resolved_via: 'e070',
                     ...legacy,
-                    message: `Transport ${trNumber} retrieved from E070/E071 (BASIS < 7.40 has no ADT transport organizer)`,
+                    ...(cts?.truncated ? { truncated: true } : {}),
+                    message: odata
+                        ? `Transport ${trNumber} retrieved from E070/E071 (OData)`
+                        : `Transport ${trNumber} retrieved from E070/E071 (BASIS < 7.40 has no ADT transport organizer)`,
                 }, null, 2),
                 status: 200,
                 statusText: 'OK',

@@ -1,6 +1,8 @@
 import { AdtRuntimeClient } from '@babamba2/mcp-abap-adt-clients';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { getDumpWithFallback } from '../../../lib/legacyDumps';
+import { odataGetDump } from '../../../lib/sourceDiag';
 import { return_error, return_response } from '../../../lib/utils';
 import {
   compactFormattedDump,
@@ -119,6 +121,11 @@ export async function handleRuntimeAnalyzeDump(
   try {
     if (!args?.dump_id) {
       throw new Error('Parameter "dump_id" is required');
+    }
+
+    if (getSourceBackend() === 'odata') {
+      const dump = await odataGetDump(connection, args.dump_id);
+      return return_response({ data: JSON.stringify(dump, null, 2) } as any);
     }
 
     const chapters = Array.isArray(args.chapters)

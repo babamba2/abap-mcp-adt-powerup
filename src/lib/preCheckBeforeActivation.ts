@@ -36,11 +36,13 @@
 
 import type { IAbapConnection } from '@babamba2/mcp-abap-adt-interfaces';
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from './adtBlock';
 import {
   type ParsedCheckRunResult,
   parseCheckRunResponse,
 } from './checkRunParser';
 import { createAdtClient } from './clients';
+import { checkProgramViaOData } from './sourceWrite';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -126,6 +128,49 @@ const EMPTY_RESULT: ParsedCheckRunResult = {
 };
 
 /**
+ * SAP_SOURCE_BACKEND=odata: programs (and screens through their program) are
+ * compiled by ZMCP_ADT_SOURCE_WRITE (first error only). Includes and function
+ * modules cannot be compiled alone — 'not_run'; activation checks them.
+ */
+async function runODataCheck(
+  connection: IAbapConnection,
+  args: RunSyntaxCheckArgs,
+): Promise<ParsedCheckRunResult> {
+  const program =
+    args.kind === 'program'
+      ? args.name
+      : args.kind === 'screen'
+        ? (args.parentProgramName ?? args.name)
+        : undefined;
+  if (!program) {
+    return {
+      ...EMPTY_RESULT,
+      message: `No pre-check for ${args.kind} with SAP_SOURCE_BACKEND=odata; activation checks it.`,
+    };
+  }
+  let checked: Awaited<ReturnType<typeof checkProgramViaOData>>;
+  try {
+    checked = await checkProgramViaOData(connection, program, args.sourceCode);
+  } catch (error: any) {
+    // function group main programs are not PROG to the check
+    if (/subrc=4/.test(String(error?.message))) return { ...EMPTY_RESULT };
+    throw error;
+  }
+  const toMessages = (list: typeof checked.errors) =>
+    list.map((m) => ({ type: m.type, text: m.text, line: m.line }) as any);
+  return {
+    ...EMPTY_RESULT,
+    success: checked.errors.length === 0,
+    status: 'processed',
+    errors: toMessages(checked.errors),
+    warnings: toMessages(checked.warnings),
+    total_messages: checked.errors.length + checked.warnings.length,
+    has_errors: checked.errors.length > 0,
+    has_warnings: checked.warnings.length > 0,
+  };
+}
+
+/**
  * PreCheck syntax check dispatcher.
  * Returns a ParsedCheckRunResult; throws only on transport/unknown errors.
  * "Already checked" responses are normalised to an empty-success result.
@@ -136,6 +181,7 @@ export async function runSyntaxCheck(
 ): Promise<ParsedCheckRunResult> {
   const { connection, logger } = context;
   const name = args.name.toUpperCase();
+  if (getSourceBackend() === 'odata') return runODataCheck(connection, args);
   const client = createAdtClient(connection, logger as any);
   const debugLogger = { debug: (m: string) => logger?.debug?.(m) };
 

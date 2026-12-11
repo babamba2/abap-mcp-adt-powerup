@@ -30,8 +30,11 @@ import {
   functionGroupOf,
   INCLUDE_STAGED_ADVICE,
 } from '../handlers/include/high/handleUpdateInclude';
+import { getSourceBackend } from './adtBlock';
 import { createAdtClient } from './clients';
 import type { HandlerContext } from './handlers/interfaces';
+import { isSourceNotFound, readSource, type SourceType } from './sourceBackend';
+import { hashSource } from './sourceWrite';
 import { encodeSapObjectName, makeAdtRequestWithTimeout } from './utils';
 
 export const MAX_SOURCE_PATCHES = 50;
@@ -127,21 +130,61 @@ const readInclude: ReadFn = async (ctx, args, version) => {
   }
 };
 
+/** Tools that save through ZMCP_ADT_SOURCE_WRITE when the backend is odata. */
+const ODATA_TARGETS: Record<string, [SourceType, string]> = {
+  UpdateProgram: ['PROG', 'program_name'],
+  UpdateInclude: ['INCL', 'include_name'],
+  UpdateFunctionModule: ['FUNC', 'function_module_name'],
+};
+
+/** With odata, read the version from SAP; otherwise the tool's ADT read. */
+function viaOData(toolName: string, adt: ReadFn): ReadFn {
+  const [type, field] = ODATA_TARGETS[toolName];
+  return async (ctx, args, version) => {
+    if (getSourceBackend() !== 'odata') return adt(ctx, args, version);
+    try {
+      const read = await readSource(
+        ctx.connection as any,
+        type,
+        up(args[field]),
+        version,
+      );
+      // 'A' for an inactive request = there is no inactive version
+      return version === 'inactive' && read.version !== 'I'
+        ? undefined
+        : read.source;
+    } catch (e) {
+      if (isSourceNotFound(e)) return undefined;
+      throw e;
+    }
+  };
+}
+
+/** The save refuses unless SAP still holds the text the patch was made on. */
+function withBase(toolName: string, args: any, base: string): any {
+  return getSourceBackend() === 'odata' && ODATA_TARGETS[toolName]
+    ? { ...args, base_sha256: hashSource(base) }
+    : args;
+}
+
 const TARGETS: Record<string, PatchTarget> = {
   UpdateProgram: {
     codeField: 'source_code',
     nameFields: ['program_name'],
     singlePart: true,
-    read: clientRead(
-      (c) => c.getProgram(),
-      (a) => ({ programName: up(a.program_name) }),
+    read: viaOData(
+      'UpdateProgram',
+      clientRead(
+        (c) => c.getProgram(),
+        (a) => ({ programName: up(a.program_name) }),
+      ),
     ),
   },
   UpdateInclude: {
     codeField: 'source_code',
     nameFields: ['include_name'],
     singlePart: true,
-    read: readInclude,
+    read: viaOData('UpdateInclude', readInclude),
   },
   UpdateClass: {
     codeField: 'source_code',
@@ -164,12 +207,15 @@ const TARGETS: Record<string, PatchTarget> = {
     codeField: 'source_code',
     nameFields: ['function_group_name', 'function_module_name'],
     singlePart: true,
-    read: clientRead(
-      (c) => c.getFunctionModule(),
-      (a) => ({
-        functionModuleName: up(a.function_module_name),
-        functionGroupName: up(a.function_group_name),
-      }),
+    read: viaOData(
+      'UpdateFunctionModule',
+      clientRead(
+        (c) => c.getFunctionModule(),
+        (a) => ({
+          functionModuleName: up(a.function_module_name),
+          functionGroupName: up(a.function_group_name),
+        }),
+      ),
     ),
   },
   UpdateLocalTypes: {
@@ -653,7 +699,7 @@ export async function resolveSourcePatchesArg(
   assertNotTestCode(current, text, toolName);
   const { source_patches: _p, source_file: _f, ...rest } = args;
   return {
-    args: { ...rest, [t.codeField]: text },
+    args: withBase(toolName, { ...rest, [t.codeField]: text }, current),
     patched: {
       count: patches.length,
       replacements,
@@ -727,6 +773,8 @@ export async function restoreAfterFailedPatch(
       ...args,
       [r.codeField]: r.before,
       [activateField]: !r.hadInactive,
+      // odata: the undo replaces what is saved now
+      ...(args.base_sha256 ? { base_sha256: hashSource(now) } : {}),
     });
     if (res?.isError) throw new Error(resultText(res) || 'error result');
   } catch (e: any) {

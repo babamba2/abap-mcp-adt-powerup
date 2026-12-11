@@ -13,6 +13,7 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import {
   type CuaData,
   mergeCuaData,
@@ -22,6 +23,11 @@ import {
 } from '../../../lib/cuaSchema';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDispatch } from '../../../lib/rfcBackend';
+import {
+  activateAfterWrite,
+  guardedWriteViaOData,
+  snapshotViaOData,
+} from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -139,10 +145,15 @@ export async function handlePatchGuiStatus(
   logger?.info(`Patching GUI status: ${programName}`);
 
   let lockHandle: string | undefined;
+  // odata: no lock is held between calls; the write locks inside SAP
+  const odata = getSourceBackend() === 'odata';
   const stepsCompleted: string[] = [];
 
   try {
     // 1) Fetch current active CUA
+    const base = odata
+      ? await snapshotViaOData(connection, programName, 'CUA')
+      : '';
     const fetchResp = await callDispatch(connection, 'CUA_FETCH', {
       program: programName,
     });
@@ -193,47 +204,64 @@ export async function handlePatchGuiStatus(
     }
 
     // 4) Lock program
-    const lockResponse = await makeAdtRequestWithTimeout(
-      connection,
-      `${programUrl}?_action=LOCK&accessMode=MODIFY`,
-      'POST',
-      'default',
-      null,
-      undefined,
-      { Accept: ACCEPT_LOCK },
-    );
-    const parser = new XMLParser({
-      ignoreAttributes: false,
-      attributeNamePrefix: '',
-    });
-    const parsed = parser.parse(lockResponse.data || '');
-    lockHandle =
-      parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-      lockResponse.headers?.['x-sap-adt-lock-handle'];
-    if (!lockHandle) {
-      throw new Error(`Failed to obtain lock handle for ${programName}`);
+    if (!odata) {
+      const lockResponse = await makeAdtRequestWithTimeout(
+        connection,
+        `${programUrl}?_action=LOCK&accessMode=MODIFY`,
+        'POST',
+        'default',
+        null,
+        undefined,
+        { Accept: ACCEPT_LOCK },
+      );
+      const parser = new XMLParser({
+        ignoreAttributes: false,
+        attributeNamePrefix: '',
+      });
+      const parsed = parser.parse(lockResponse.data || '');
+      lockHandle =
+        parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+        lockResponse.headers?.['x-sap-adt-lock-handle'];
+      if (!lockHandle) {
+        throw new Error(`Failed to obtain lock handle for ${programName}`);
+      }
     }
     stepsCompleted.push('lock');
 
     // 5) Write merged CUA
-    await callDispatch(connection, 'CUA_WRITE', {
-      program: programName,
-      cua_data: serializeCuaForRfc(merged),
-    });
+    if (odata) {
+      await guardedWriteViaOData(
+        connection,
+        'CUA_WRITE',
+        programName,
+        { cua_data: serializeCuaForRfc(merged) },
+        base,
+        { transport: args.transport_request },
+      );
+    } else {
+      await callDispatch(connection, 'CUA_WRITE', {
+        program: programName,
+        cua_data: serializeCuaForRfc(merged),
+      });
+    }
     stepsCompleted.push('write');
 
     // 6) Unlock
-    await makeAdtRequestWithTimeout(
-      connection,
-      `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`,
-      'POST',
-      'default',
-    );
-    lockHandle = undefined;
+    if (lockHandle) {
+      await makeAdtRequestWithTimeout(
+        connection,
+        `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`,
+        'POST',
+        'default',
+      );
+      lockHandle = undefined;
+    }
     stepsCompleted.push('unlock');
 
     // 7) Optional activate
-    if (shouldActivate) {
+    if (shouldActivate && odata) {
+      await activateAfterWrite(connection, programName);
+    } else if (shouldActivate) {
       const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUrl}" adtcore:name="${programName}"/></adtcore:objectReferences>`;
       await makeAdtRequestWithTimeout(
         connection,

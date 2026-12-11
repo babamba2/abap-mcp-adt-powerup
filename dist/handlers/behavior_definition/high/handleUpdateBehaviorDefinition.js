@@ -5,6 +5,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateBehaviorDefinition = handleUpdateBehaviorDefinition;
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const utils_1 = require("../../../lib/utils");
@@ -40,6 +42,15 @@ exports.TOOL_DEFINITION = {
     },
 };
 async function handleUpdateBehaviorDefinition(context, params) {
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        return (0, cdsWrite_1.saveCdsViaOData)(context.connection, {
+            type: 'BDEF',
+            name: params?.name,
+            source: params?.source_code,
+            transport: params?.transport_request,
+            activate: params?.activate !== false,
+        });
+    }
     const { connection, logger } = context;
     const args = params;
     if (!args.name || !args.source_code) {

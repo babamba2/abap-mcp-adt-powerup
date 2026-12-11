@@ -10,8 +10,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleListTransports = handleListTransports;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
 const legacyTransport_1 = require("../../../lib/legacyTransport");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const systemContext_1 = require("../../../lib/systemContext");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -105,7 +107,17 @@ async function handleListTransports(context, args) {
             '';
         logger?.debug(`ListTransports: user=${user}, modifiable_only=${modifiableOnly}`);
         let transports;
-        if ((0, legacyTransport_1.needsLegacyTransportRead)()) {
+        let truncated = false;
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            const cts = await (0, sourceBackend_1.readCtsTables)(connection, {
+                action: 'TRANSPORTS',
+                user: user.toUpperCase(),
+                modifiable: modifiableOnly,
+            });
+            truncated = cts.truncated;
+            transports = await (0, legacyTransport_1.listTransportsLegacy)(connection, user, modifiableOnly, cts.read);
+        }
+        else if ((0, legacyTransport_1.needsLegacyTransportRead)()) {
             // BASIS < 7.40: no ADT transport organizer (the list URL answers an
             // empty body, which parsed to 0 transports) — read E070 instead.
             transports = await (0, legacyTransport_1.listTransportsLegacy)(connection, user, modifiableOnly);
@@ -128,6 +140,7 @@ async function handleListTransports(context, args) {
                         success: true,
                         count: transports.length,
                         transports,
+                        ...(truncated ? { truncated: true } : {}),
                     }, null, 2),
                 },
             ],

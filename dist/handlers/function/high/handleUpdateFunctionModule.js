@@ -10,8 +10,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateFunctionModule = handleUpdateFunctionModule;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'UpdateFunctionModule',
@@ -69,6 +71,28 @@ async function handleUpdateFunctionModule(context, args) {
         const functionModuleName = args.function_module_name.toUpperCase();
         logger?.info(`Starting function module source update: ${functionModuleName} in ${functionGroupName}`);
         try {
+            if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+                const saved = await (0, sourceWrite_1.saveViaOData)(connection, {
+                    type: 'FUNC',
+                    name: functionModuleName,
+                    functionGroup: functionGroupName,
+                    source: args.source_code,
+                    transport: args.transport_request,
+                    activate: args.activate === true,
+                    baseHash: args.base_sha256,
+                });
+                return (0, utils_1.return_response)({
+                    data: JSON.stringify({
+                        ...saved,
+                        function_module_name: functionModuleName,
+                        function_group_name: functionGroupName,
+                    }, null, 2),
+                    status: 200,
+                    statusText: 'OK',
+                    headers: {},
+                    config: {},
+                });
+            }
             const client = (0, clients_1.createAdtClient)(connection);
             const shouldActivate = args.activate === true;
             // Default to 'local' when caller omits transport_request — consistent with

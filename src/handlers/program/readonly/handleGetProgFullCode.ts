@@ -39,8 +39,10 @@
  */
 
 import * as path from 'node:path';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { functionGroupProgram, readSource } from '../../../lib/sourceBackend';
 import {
   fitFileListing,
   isFileOutput,
@@ -164,11 +166,18 @@ export async function handleGetProgFullCode(
     const codeObjects: CodeObject[] = [];
     let mainCode: string | null = null;
 
+    const odata = getSourceBackend() === 'odata';
+
     if (typeUpper === 'PROG/P') {
-      const client = createAdtClient(connection);
-      const progState = await client.getProgram().read({
-        programName: name,
-      });
+      const progState = odata
+        ? {
+            readResult: {
+              data: (await readSource(connection, 'PROG', name)).source,
+            },
+          }
+        : await createAdtClient(connection)
+            .getProgram()
+            .read({ programName: name });
       mainCode = asText(progState?.readResult?.data);
       if (!mainCode) {
         return {
@@ -189,13 +198,19 @@ export async function handleGetProgFullCode(
     } else if (typeUpper === 'FUGR') {
       // getFunctionGroup().read() returns the group's metadata XML, not its
       // source; the SAPL main program comes from source/main.
-      const response = await makeAdtRequestWithTimeout(
-        connection,
-        `/sap/bc/adt/functions/groups/${encodeSapObjectName(name)}/source/main`,
-        'GET',
-        'default',
-      );
-      mainCode = asText(response?.data);
+      mainCode = odata
+        ? (await readSource(connection, 'PROG', functionGroupProgram(name)))
+            .source
+        : asText(
+            (
+              await makeAdtRequestWithTimeout(
+                connection,
+                `/sap/bc/adt/functions/groups/${encodeSapObjectName(name)}/source/main`,
+                'GET',
+                'default',
+              )
+            )?.data,
+          );
       if (!mainCode) {
         return {
           isError: true,

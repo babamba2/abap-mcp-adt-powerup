@@ -12,6 +12,7 @@ exports.TOOL_DEFINITION = void 0;
 exports.handleCreateStructure = handleCreateStructure;
 exports.buildEccStructurePayload = buildEccStructurePayload;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 const transportValidation_js_1 = require("../../../utils/transportValidation.js");
@@ -152,7 +153,7 @@ async function handleCreateStructure(context, args) {
         // A structure is a DD02V row with TABCLASS=INTTAB plus DD03P rows, so
         // it goes through the same ZMCP_ADT_DDIC_TABL FM as tables
         // (DDIF_TABL_PUT), then ZMCP_ADT_DDIC_ACTIVATE type TABL.
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             return await handleCreateStructureEcc(context, createStructureArgs, structureName);
         }
         logger?.info(`Starting structure creation: ${structureName}`);

@@ -6,9 +6,18 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callTextpool } from '../../../lib/rfcBackend';
-import { recordTextpoolTransport } from '../../../lib/textpoolTransport';
+import {
+  activateAfterWrite,
+  guardedWriteViaOData,
+  snapshotViaOData,
+} from '../../../lib/sourceWrite';
+import {
+  recordTextpoolTransport,
+  type TextpoolTransportInfo,
+} from '../../../lib/textpoolTransport';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -128,33 +137,41 @@ export async function handleUpdateTextElement(
   );
 
   let lockHandle: string | undefined;
+  // odata: no lock is held between calls; the write locks inside SAP
+  const odata = getSourceBackend() === 'odata';
 
   try {
-    const lockResponse = await makeAdtRequestWithTimeout(
-      connection,
-      `${programUrl}?_action=LOCK&accessMode=MODIFY`,
-      'POST',
-      'default',
-      null,
-      undefined,
-      { Accept: ACCEPT_LOCK },
-    );
-
-    const parser = new XMLParser({
-      ignoreAttributes: false,
-      attributeNamePrefix: '',
-    });
-    const parsed = parser.parse(lockResponse.data || '');
-    lockHandle =
-      parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
-      lockResponse.headers?.['x-sap-adt-lock-handle'];
-
-    if (!lockHandle) {
-      throw new Error(
-        `Failed to obtain lock handle for program ${programName}`,
+    if (!odata) {
+      const lockResponse = await makeAdtRequestWithTimeout(
+        connection,
+        `${programUrl}?_action=LOCK&accessMode=MODIFY`,
+        'POST',
+        'default',
+        null,
+        undefined,
+        { Accept: ACCEPT_LOCK },
       );
+
+      const parser = new XMLParser({
+        ignoreAttributes: false,
+        attributeNamePrefix: '',
+      });
+      const parsed = parser.parse(lockResponse.data || '');
+      lockHandle =
+        parsed?.['asx:abap']?.['asx:values']?.DATA?.LOCK_HANDLE ||
+        lockResponse.headers?.['x-sap-adt-lock-handle'];
+
+      if (!lockHandle) {
+        throw new Error(
+          `Failed to obtain lock handle for program ${programName}`,
+        );
+      }
     }
 
+    // what the write will compare against: taken before the read
+    const base = odata
+      ? await snapshotViaOData(connection, programName, 'TEXT', { language })
+      : '';
     const { result: fetched } = await callTextpool(connection, 'READ', {
       program: programName,
       language,
@@ -185,27 +202,47 @@ export async function handleUpdateTextElement(
     };
 
     // LIMU REPT on the request first — INSERT TEXTPOOL records nothing.
-    const transport = await recordTextpoolTransport(
-      connection,
-      programName,
-      args.transport_request,
-    );
+    let transport: TextpoolTransportInfo;
+    if (odata) {
+      const written = await guardedWriteViaOData(
+        connection,
+        'TEXTPOOL_WRITE',
+        programName,
+        { language, textpool_json: JSON.stringify(rows) },
+        base,
+        { transport: args.transport_request, language },
+      );
+      transport = {
+        recorded: written.recorded,
+        korrnum: written.korrnum,
+        local: written.local,
+      };
+    } else {
+      transport = await recordTextpoolTransport(
+        connection,
+        programName,
+        args.transport_request,
+      );
+      await callTextpool(connection, 'WRITE', {
+        program: programName,
+        language,
+        textpool_json: JSON.stringify(rows),
+      });
+    }
 
-    await callTextpool(connection, 'WRITE', {
-      program: programName,
-      language,
-      textpool_json: JSON.stringify(rows),
-    });
+    if (lockHandle) {
+      await makeAdtRequestWithTimeout(
+        connection,
+        `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`,
+        'POST',
+        'default',
+      );
+      lockHandle = undefined;
+    }
 
-    await makeAdtRequestWithTimeout(
-      connection,
-      `${programUrl}?_action=UNLOCK&lockHandle=${encodeURIComponent(lockHandle)}`,
-      'POST',
-      'default',
-    );
-    lockHandle = undefined;
-
-    if (shouldActivate) {
+    if (shouldActivate && odata) {
+      await activateAfterWrite(connection, programName);
+    } else if (shouldActivate) {
       const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUrl}" adtcore:name="${programName}"/></adtcore:objectReferences>`;
 
       await makeAdtRequestWithTimeout(

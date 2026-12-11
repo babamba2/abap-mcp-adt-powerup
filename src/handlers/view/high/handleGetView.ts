@@ -5,8 +5,10 @@
  * Supports both active and inactive versions.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { odataObjectAnswer } from '../../../lib/sourceBackend';
 import {
   type AxiosResponse,
   return_error,
@@ -58,6 +60,17 @@ export async function handleGetView(
     // Validation
     if (!view_name) {
       return return_error(new Error('view_name is required'));
+    }
+
+    if (getSourceBackend() === 'odata') {
+      return await odataObjectAnswer(
+        connection,
+        'DDLS',
+        'view_name',
+        view_name,
+        version,
+        'view_data',
+      );
     }
 
     const client = createAdtClient(connection, logger);

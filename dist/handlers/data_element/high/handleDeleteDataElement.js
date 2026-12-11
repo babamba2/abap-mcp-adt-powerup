@@ -9,6 +9,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleDeleteDataElement = handleDeleteDataElement;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -45,7 +46,7 @@ async function handleDeleteDataElement(context, args) {
         }
         const dataElementName = data_element_name.toUpperCase();
         // ECC fallback — see handleCreateDataElement.
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             return handleDeleteDataElementEcc(context, dataElementName, transport_request);
         }
         const client = (0, clients_1.createAdtClient)(connection, logger);

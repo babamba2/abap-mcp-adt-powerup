@@ -8,8 +8,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateProgram = handleUpdateProgram;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
+const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'UpdateProgram',
@@ -52,6 +54,23 @@ async function handleUpdateProgram(context, params) {
     const programName = args.program_name.toUpperCase();
     logger?.info(`Starting program source update: ${programName} (activate=${args.activate === true})`);
     try {
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            const saved = await (0, sourceWrite_1.saveViaOData)(connection, {
+                type: 'PROG',
+                name: programName,
+                source: args.source_code,
+                transport: args.transport_request,
+                activate: args.activate === true,
+                baseHash: params.base_sha256,
+            });
+            return (0, utils_1.return_response)({
+                data: JSON.stringify({ ...saved, program_name: programName, type: 'PROG/P' }, null, 2),
+                status: 200,
+                statusText: 'OK',
+                headers: {},
+                config: {},
+            });
+        }
         const client = (0, clients_1.createAdtClient)(connection);
         const shouldActivate = args.activate === true; // Default to false if not specified
         let lockHandle;

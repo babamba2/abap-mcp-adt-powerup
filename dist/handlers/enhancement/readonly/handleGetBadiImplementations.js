@@ -25,6 +25,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetBadiImplementations = handleGetBadiImplementations;
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -63,7 +64,7 @@ async function handleGetBadiImplementations(context, args) {
         if (!args?.badi_definition) {
             return (0, utils_1.return_error)(new Error('badi_definition is required'));
         }
-        if (process.env.SAP_VERSION?.toUpperCase() !== 'ECC') {
+        if (!(0, ddicDispatch_1.usesDdicBridge)()) {
             return (0, utils_1.return_error)(new Error('GetBadiImplementations currently routes through the ECC bridge (ZMCP_ADT_DDIC_BADI via OData FunctionImport DdicBadi). Set SAP_VERSION=ECC in .sc4sap/sap.env, or wait for the S/4HANA native ADT path (planned).'));
         }
         const badi_definition = String(args.badi_definition).toUpperCase();

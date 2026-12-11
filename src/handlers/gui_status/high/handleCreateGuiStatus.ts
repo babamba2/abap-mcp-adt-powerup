@@ -5,9 +5,15 @@
  * adds the new status entry, writes back, and optionally activates.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
 import { fromStaModal, toStaModal } from '../../../lib/cuaSchema';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDispatch } from '../../../lib/rfcBackend';
+import {
+  activateAfterWrite,
+  guardedWriteViaOData,
+  snapshotViaOData,
+} from '../../../lib/sourceWrite';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -111,6 +117,11 @@ export async function handleCreateGuiStatus(
       TIT: [],
       BIV: [],
     };
+    const odata = getSourceBackend() === 'odata';
+    // what the write will compare against: taken before the read
+    const base = odata
+      ? await snapshotViaOData(connection, programName, 'CUA')
+      : '';
     try {
       const { result } = await callDispatch(connection, 'CUA_FETCH', {
         program: programName,
@@ -141,15 +152,28 @@ export async function handleCreateGuiStatus(
     }
 
     // Write back
-    await callDispatch(connection, 'CUA_WRITE', {
-      program: programName,
-      cua_data: JSON.stringify(cuaData),
-    });
+    if (odata) {
+      await guardedWriteViaOData(
+        connection,
+        'CUA_WRITE',
+        programName,
+        { cua_data: JSON.stringify(cuaData) },
+        base,
+        { transport: args.transport_request },
+      );
+    } else {
+      await callDispatch(connection, 'CUA_WRITE', {
+        program: programName,
+        cua_data: JSON.stringify(cuaData),
+      });
+    }
 
     logger?.info(`GUI status created: ${programName}/${statusName}`);
 
     // Activate if requested
-    if (shouldActivate) {
+    if (shouldActivate && odata) {
+      await activateAfterWrite(connection, programName);
+    } else if (shouldActivate) {
       const encodedProgram = encodeSapObjectName(programName);
       const programUri = `/sap/bc/adt/programs/programs/${encodedProgram}`;
       const activationXml = `<?xml version="1.0" encoding="utf-8"?><adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core"><adtcore:objectReference adtcore:uri="${programUri}" adtcore:name="${programName}"/></adtcore:objectReferences>`;

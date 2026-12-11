@@ -14,6 +14,7 @@ import {
   type SapConfig,
   sapConfigSignature,
 } from '@babamba2/mcp-abap-connection';
+import './adtBlock';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { AxiosError, type AxiosResponse } from 'axios';
 import {

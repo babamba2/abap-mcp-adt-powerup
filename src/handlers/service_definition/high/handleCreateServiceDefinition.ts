@@ -9,6 +9,8 @@
 
 import type { IServiceDefinitionConfig } from '@babamba2/mcp-abap-adt-clients';
 import { XMLParser } from 'fast-xml-parser';
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { createCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -80,6 +82,19 @@ export async function handleCreateServiceDefinition(
   context: HandlerContext,
   args: CreateServiceDefinitionArgs,
 ) {
+  if (getSourceBackend() === 'odata') {
+    return createCdsViaOData(context.connection, {
+      type: 'SRVD',
+      name: args?.service_definition_name,
+      packageName: args?.package_name,
+      transport: args?.transport_request,
+      description: args?.description,
+      source: args?.source_code,
+      activate:
+        args?.activate === true ||
+        (args?.activate !== false && !!args?.source_code),
+    });
+  }
   const { connection, logger } = context;
   try {
     // Validate required parameters

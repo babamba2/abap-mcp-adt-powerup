@@ -9,6 +9,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateTable = handleCreateTable;
 const clients_1 = require("../../../lib/clients");
+const ddicDispatch_1 = require("../../../lib/ddicDispatch");
 const utils_1 = require("../../../lib/utils");
 const transportValidation_js_1 = require("../../../utils/transportValidation.js");
 const handleCreateTableEcc_1 = require("./handleCreateTableEcc");
@@ -131,7 +132,7 @@ async function handleCreateTable(context, args) {
         // ECC: no ADT DDIC endpoint and no DDL source. The table is built
         // from the `fields` list as DD02V/DD03P/DD09L rows and written by
         // ZMCP_ADT_DDIC_TABL (OData DdicTabl), then activated.
-        if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+        if ((0, ddicDispatch_1.usesDdicBridge)()) {
             return await (0, handleCreateTableEcc_1.handleCreateTableEcc)(context, createTableArgs);
         }
         logger?.info(`Starting table creation: ${tableName}`);

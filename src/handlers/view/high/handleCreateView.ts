@@ -5,6 +5,8 @@
  * DDL source is set via UpdateView handler.
  */
 
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { createCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -51,6 +53,16 @@ interface CreateViewArgs {
 }
 
 export async function handleCreateView(context: HandlerContext, params: any) {
+  if (getSourceBackend() === 'odata') {
+    return createCdsViaOData(context.connection, {
+      type: 'DDLS',
+      name: params?.view_name,
+      packageName: params?.package_name,
+      transport: params?.transport_request,
+      description: params?.description,
+      activate: false,
+    });
+  }
   const { connection, logger } = context;
   const args: CreateViewArgs = params;
 

@@ -1,3 +1,5 @@
+import { getSourceBackend } from '../../../lib/adtBlock';
+import { readCdsViaOData } from '../../../lib/cdsWrite';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -41,6 +43,17 @@ export async function handleReadBehaviorDefinition(
     const { behavior_definition_name, version = 'active' } = args;
     if (!behavior_definition_name)
       return return_error(new Error('behavior_definition_name is required'));
+
+    if (getSourceBackend() === 'odata') {
+      return await readCdsViaOData(
+        connection,
+        'BDEF',
+        'behavior_definition_name',
+        behavior_definition_name,
+        version,
+        'source_code',
+      );
+    }
 
     const client = createAdtClient(connection, logger);
     const behaviorDefinitionName = behavior_definition_name.toUpperCase();

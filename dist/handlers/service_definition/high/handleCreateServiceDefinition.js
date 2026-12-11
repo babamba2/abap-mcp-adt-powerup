@@ -11,6 +11,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateServiceDefinition = handleCreateServiceDefinition;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const adtBlock_1 = require("../../../lib/adtBlock");
+const cdsWrite_1 = require("../../../lib/cdsWrite");
 const clients_1 = require("../../../lib/clients");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const utils_1 = require("../../../lib/utils");
@@ -56,6 +58,18 @@ exports.TOOL_DEFINITION = {
  * Uses AdtClient.createServiceDefinition
  */
 async function handleCreateServiceDefinition(context, args) {
+    if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+        return (0, cdsWrite_1.createCdsViaOData)(context.connection, {
+            type: 'SRVD',
+            name: args?.service_definition_name,
+            packageName: args?.package_name,
+            transport: args?.transport_request,
+            description: args?.description,
+            source: args?.source_code,
+            activate: args?.activate === true ||
+                (args?.activate !== false && !!args?.source_code),
+        });
+    }
     const { connection, logger } = context;
     try {
         // Validate required parameters

@@ -6,6 +6,7 @@
  */
 
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicDtel,
@@ -67,7 +68,7 @@ export async function handleDeleteDataElement(
     const dataElementName = data_element_name.toUpperCase();
 
     // ECC fallback — see handleCreateDataElement.
-    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+    if (usesDdicBridge()) {
       return handleDeleteDataElementEcc(
         context,
         dataElementName,

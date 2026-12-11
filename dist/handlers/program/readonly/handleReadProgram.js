@@ -2,7 +2,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleReadProgram = handleReadProgram;
+const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const sourceBackend_1 = require("../../../lib/sourceBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
     name: 'ReadProgram',
@@ -31,8 +33,11 @@ async function handleReadProgram(context, args) {
         const { program_name, version = 'active' } = args;
         if (!program_name)
             return (0, utils_1.return_error)(new Error('program_name is required'));
-        const client = (0, clients_1.createAdtClient)(connection, logger);
         const programName = program_name.toUpperCase();
+        if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
+            return await readProgramViaDispatcher(context, programName, version);
+        }
+        const client = (0, clients_1.createAdtClient)(connection, logger);
         const obj = client.getProgram();
         let source_code = null;
         try {
@@ -104,6 +109,29 @@ async function handleReadProgram(context, args) {
     catch (error) {
         return (0, utils_1.return_error)(error);
     }
+}
+/** Same answer shape; the dispatcher has no ADT metadata XML (metadata: null). */
+async function readProgramViaDispatcher(context, programName, version) {
+    for (const type of ['PROG', 'INCL']) {
+        try {
+            const read = await (0, sourceBackend_1.readSource)(context.connection, type, programName, version);
+            return (0, utils_1.return_response)({
+                data: JSON.stringify({
+                    success: true,
+                    program_name: programName,
+                    object_type: read.type === 'INCL' ? 'PROG/I' : 'PROG/P',
+                    version,
+                    source_code: read.source,
+                    metadata: null,
+                }, null, 2),
+            });
+        }
+        catch (e) {
+            if (!(0, sourceBackend_1.isSourceNotFound)(e))
+                throw e;
+        }
+    }
+    return (0, utils_1.return_error)(new Error(`Program or include ${programName} not found (version ${version}).`));
 }
 function safeStringify(data) {
     try {
