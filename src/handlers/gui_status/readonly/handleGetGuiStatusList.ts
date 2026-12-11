@@ -150,6 +150,13 @@ export async function handleGetGuiStatusList(
       }
     }
 
+    // an empty list after a failed existence check is not proof of anything
+    if (statuses.length === 0 && adtError) {
+      notes.push(
+        `No GUI status found, and the program itself was not checked: ${adtError?.message || String(adtError)}`,
+      );
+    }
+
     logger?.info(
       `✅ GetGuiStatusList completed: ${programName} (${statuses.length} statuses, source=${source})`,
     );

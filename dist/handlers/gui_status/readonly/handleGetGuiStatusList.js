@@ -129,6 +129,10 @@ async function handleGetGuiStatusList(context, args) {
                 notes.push(`CUA_FETCH fallback unavailable: ${cuaError?.message || String(cuaError)}`);
             }
         }
+        // an empty list after a failed existence check is not proof of anything
+        if (statuses.length === 0 && adtError) {
+            notes.push(`No GUI status found, and the program itself was not checked: ${adtError?.message || String(adtError)}`);
+        }
         logger?.info(`✅ GetGuiStatusList completed: ${programName} (${statuses.length} statuses, source=${source})`);
         return (0, utils_1.return_response)({
             data: JSON.stringify({

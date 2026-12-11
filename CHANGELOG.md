@@ -4,11 +4,13 @@
 
 ## [Unreleased]
 
+## [4.17.0] - 2026-12-11
+
 ### Added
 - **`SAP_SOURCE_BACKEND`** profile key, **experimental** (`adt` default, `odata`; anything else is an error). With `odata` no request to `/sap/bc/adt` leaves the process and tools without an OData path are refused. **It is not read-only.** Helper calls go over OData only (`SAP_RFC_BACKEND=soap` / `nco` and `SAP_CONNECTION_TYPE=nco` fail); there is no automatic fallback.
-  - Reads: programs, includes, function modules and groups, classes, interfaces, CDS views, metadata extensions, service definitions, DDIC objects, screen lists, transports, transactions, where-used, dumps, inactive objects and `SearchObject`. Availability differs by release.
-  - Writes verified on a system: program save / activate and domain create; S/4HANA only: CDS view / metadata extension / service definition / behavior definition create, update and activate, service binding create / activate, OData V4 publish / unpublish.
-  - Writes implemented but **not yet run on a system**: include and function module save / activate, other DDIC create / delete, domain and data element update, screen, GUI status and text element changes. Table / structure update has no OData path.
+  - Reads: programs, includes, function modules and groups, classes, interfaces, CDS views, metadata extensions, service definitions, DDIC objects, screen lists, transports, transactions, where-used, dumps, inactive objects, behavior definitions and implementations, service bindings, BAdI implementations and `SearchObject`. Availability differs by release.
+  - Writes verified on a system (`$TMP` objects): program, include and function module save / activate (include: first activation only; re-activating an include with an active version failed, as it did over ADT), domain create / update, data element create / update, structure / table / table type create, text element, GUI status and screen create; S/4HANA only: CDS view / metadata extension / service definition / behavior definition create, update and activate, service binding create / activate, OData V4 publish / unpublish.
+  - Writes implemented but **not yet run on a system**: every delete, changes to existing screens, GUI statuses and text elements, bulk text writes and any write recorded on a transport request. Table / structure update has no OData path.
   - Needs on SAP: `ZMCP_ADT_SOURCE`, `ZMCP_ADT_SOURCE_WRITE`, `ZMCP_ADT_SOURCE_DIAG`, the `SOURCE` branch of `ZMCP_ADT_DISPATCH`; S/4HANA also `ZMCP_ADT_SOURCE_WRITE_CDS` and `ZMCP_ADT_DDIC_ROUTE` with its DDIC function modules.
 - **Row count** through the dispatcher on BASIS < 7.50 (`SELECT COUNT(*)` in `GetSqlQuery`, `TABLE_READ count_only`) and of a whole table of another system (`count_only` on `GetRemoteTableContents`, dispatcher `REMOTE_COUNT`).
 - **Views and the table blocklist**: the tables a dictionary view is built on (DD26S, through views on views) are checked like tables named directly, for rows and counts. ABAP Cloud connections (JWT) and dispatchers too old to read DD26S are not checked; a CDS entity asked for by a name that differs from its dictionary view is not recognised as a view.
