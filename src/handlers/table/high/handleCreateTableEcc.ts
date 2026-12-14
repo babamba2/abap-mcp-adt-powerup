@@ -68,6 +68,52 @@ const OBJ_RE = /^[A-Z/][A-Z0-9_/]{0,29}$/;
 const pad4 = (n: number) => String(n).padStart(4, '0');
 const pad6 = (n: number) => String(n).padStart(6, '0');
 
+/** One DD03P row for a field. */
+export function buildEccFieldRow(
+  field: EccTableField,
+  fieldName: string,
+  tableName: string,
+  index: number,
+): Record<string, string> {
+  const row: Record<string, string> = {
+    TABNAME: tableName,
+    FIELDNAME: fieldName,
+    POSITION: pad4(index + 1),
+    DDLANGUAGE: 'E',
+  };
+  if (field.key) row.KEYFLAG = 'X';
+  if (field.key || field.not_null) row.NOTNULL = 'X';
+
+  if (field.data_element) {
+    row.ROLLNAME = field.data_element.toUpperCase();
+    row.COMPTYPE = 'E';
+  } else if (field.data_type) {
+    const dataType = field.data_type.toUpperCase();
+    const length = field.length ?? ECC_FIXED_LENGTHS[dataType];
+    if (!length) {
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        `Field ${fieldName}: data_type ${dataType} needs a length.`,
+      );
+    }
+    row.DATATYPE = dataType;
+    row.LENG = pad6(length);
+    row.DECIMALS = pad6(field.decimals ?? 0);
+    if (field.description) row.DDTEXT = field.description.slice(0, 60);
+  } else {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      `Field ${fieldName}: give data_element or data_type (+ length).`,
+    );
+  }
+
+  if (field.reference_field) {
+    row.REFTABLE = (field.reference_table || tableName).toUpperCase();
+    row.REFFIELD = field.reference_field.toUpperCase();
+  }
+  return row;
+}
+
 /** Builds the DdicTabl JSON payload (DD02V + DD03P + DD09L). Exported for unit tests. */
 export function buildEccTablePayload(
   args: EccCreateTableArgs,
@@ -115,43 +161,7 @@ export function buildEccTablePayload(
       );
     }
 
-    const row: Record<string, string> = {
-      TABNAME: tableName,
-      FIELDNAME: fieldName,
-      POSITION: pad4(index + 1),
-      DDLANGUAGE: 'E',
-    };
-    if (field.key) row.KEYFLAG = 'X';
-    if (field.key || field.not_null) row.NOTNULL = 'X';
-
-    if (field.data_element) {
-      row.ROLLNAME = field.data_element.toUpperCase();
-      row.COMPTYPE = 'E';
-    } else if (field.data_type) {
-      const dataType = field.data_type.toUpperCase();
-      const length = field.length ?? ECC_FIXED_LENGTHS[dataType];
-      if (!length) {
-        throw new McpError(
-          ErrorCode.InvalidParams,
-          `Field ${fieldName}: data_type ${dataType} needs a length.`,
-        );
-      }
-      row.DATATYPE = dataType;
-      row.LENG = pad6(length);
-      row.DECIMALS = pad6(field.decimals ?? 0);
-      if (field.description) row.DDTEXT = field.description.slice(0, 60);
-    } else {
-      throw new McpError(
-        ErrorCode.InvalidParams,
-        `Field ${fieldName}: give data_element or data_type (+ length).`,
-      );
-    }
-
-    if (field.reference_field) {
-      row.REFTABLE = (field.reference_table || tableName).toUpperCase();
-      row.REFFIELD = field.reference_field.toUpperCase();
-    }
-    return row;
+    return buildEccFieldRow(field, fieldName, tableName, index);
   });
 
   for (const inc of args.includes ?? []) {

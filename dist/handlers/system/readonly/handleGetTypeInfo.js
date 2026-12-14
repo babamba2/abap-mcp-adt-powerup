@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleGetTypeInfo = handleGetTypeInfo;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const eccDdicLookup_1 = require("../../../lib/eccDdicLookup");
 const getObjectsListCache_1 = require("../../../lib/getObjectsListCache");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -159,6 +160,19 @@ async function handleGetTypeInfo(context, args) {
     }
     try {
         const typeName = args.type_name;
+        // ECC has no ADT DDIC resources: ask the read bridge. Table types have
+        // no bridge read and go on to the ADT lookups.
+        if ((0, eccDdicLookup_1.isEccSystem)()) {
+            const info = await (0, eccDdicLookup_1.readEccTypeInfo)(connection, typeName);
+            if (info) {
+                const mcpResult = {
+                    isError: false,
+                    content: [{ type: 'json', json: info }],
+                };
+                getObjectsListCache_1.objectsListCache.setCache(mcpResult);
+                return mcpResult;
+            }
+        }
         const encodedTypeName = (0, utils_1.encodeSapObjectName)(typeName);
         const uri = encodeURIComponent(`/sap/bc/adt/ddic/domains/${typeName.toLowerCase()}`);
         const lookups = [

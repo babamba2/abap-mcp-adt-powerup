@@ -10,6 +10,7 @@
  * through ZMCP_ADT_DDIC_ACTIVATE. Field shape matches CreateStructure.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.buildEccFieldRow = buildEccFieldRow;
 exports.buildEccTablePayload = buildEccTablePayload;
 exports.handleCreateTableEcc = handleCreateTableEcc;
 const rfcBackend_1 = require("../../../lib/rfcBackend");
@@ -29,6 +30,43 @@ const FIELD_RE = /^[A-Z][A-Z0-9_]{0,15}$/;
 const OBJ_RE = /^[A-Z/][A-Z0-9_/]{0,29}$/;
 const pad4 = (n) => String(n).padStart(4, '0');
 const pad6 = (n) => String(n).padStart(6, '0');
+/** One DD03P row for a field. */
+function buildEccFieldRow(field, fieldName, tableName, index) {
+    const row = {
+        TABNAME: tableName,
+        FIELDNAME: fieldName,
+        POSITION: pad4(index + 1),
+        DDLANGUAGE: 'E',
+    };
+    if (field.key)
+        row.KEYFLAG = 'X';
+    if (field.key || field.not_null)
+        row.NOTNULL = 'X';
+    if (field.data_element) {
+        row.ROLLNAME = field.data_element.toUpperCase();
+        row.COMPTYPE = 'E';
+    }
+    else if (field.data_type) {
+        const dataType = field.data_type.toUpperCase();
+        const length = field.length ?? ECC_FIXED_LENGTHS[dataType];
+        if (!length) {
+            throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `Field ${fieldName}: data_type ${dataType} needs a length.`);
+        }
+        row.DATATYPE = dataType;
+        row.LENG = pad6(length);
+        row.DECIMALS = pad6(field.decimals ?? 0);
+        if (field.description)
+            row.DDTEXT = field.description.slice(0, 60);
+    }
+    else {
+        throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `Field ${fieldName}: give data_element or data_type (+ length).`);
+    }
+    if (field.reference_field) {
+        row.REFTABLE = (field.reference_table || tableName).toUpperCase();
+        row.REFFIELD = field.reference_field.toUpperCase();
+    }
+    return row;
+}
 /** Builds the DdicTabl JSON payload (DD02V + DD03P + DD09L). Exported for unit tests. */
 function buildEccTablePayload(args, tableName) {
     const fields = args.fields ?? [];
@@ -52,40 +90,7 @@ function buildEccTablePayload(args, tableName) {
         if (field.key && index > 0 && !fields[index - 1].key) {
             throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `Key field ${fieldName} must come before all non-key fields.`);
         }
-        const row = {
-            TABNAME: tableName,
-            FIELDNAME: fieldName,
-            POSITION: pad4(index + 1),
-            DDLANGUAGE: 'E',
-        };
-        if (field.key)
-            row.KEYFLAG = 'X';
-        if (field.key || field.not_null)
-            row.NOTNULL = 'X';
-        if (field.data_element) {
-            row.ROLLNAME = field.data_element.toUpperCase();
-            row.COMPTYPE = 'E';
-        }
-        else if (field.data_type) {
-            const dataType = field.data_type.toUpperCase();
-            const length = field.length ?? ECC_FIXED_LENGTHS[dataType];
-            if (!length) {
-                throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `Field ${fieldName}: data_type ${dataType} needs a length.`);
-            }
-            row.DATATYPE = dataType;
-            row.LENG = pad6(length);
-            row.DECIMALS = pad6(field.decimals ?? 0);
-            if (field.description)
-                row.DDTEXT = field.description.slice(0, 60);
-        }
-        else {
-            throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `Field ${fieldName}: give data_element or data_type (+ length).`);
-        }
-        if (field.reference_field) {
-            row.REFTABLE = (field.reference_table || tableName).toUpperCase();
-            row.REFFIELD = field.reference_field.toUpperCase();
-        }
-        return row;
+        return buildEccFieldRow(field, fieldName, tableName, index);
     });
     for (const inc of args.includes ?? []) {
         const incName = (inc?.name ?? '').toUpperCase();

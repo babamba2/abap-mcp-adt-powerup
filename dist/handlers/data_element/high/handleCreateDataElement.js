@@ -271,6 +271,7 @@ async function handleCreateDataElementEcc(context, args, dataElementName) {
         SCRTEXT_S: args.short_label || dataElementName.substring(0, 10),
         SCRTEXT_M: args.medium_label || args.description || dataElementName,
         SCRTEXT_L: args.long_label || args.description || dataElementName,
+        ...(0, ddicDispatch_1.dataElementHelpFields)(args),
     };
     if (args.heading_label) {
         dd04v.REPTEXT = args.heading_label;

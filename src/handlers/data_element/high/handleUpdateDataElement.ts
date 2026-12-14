@@ -14,6 +14,7 @@ import {
   ddicViaDispatch,
   usesDdicBridge,
 } from '../../../lib/ddicDispatch';
+import { oldFunctionModuleHint } from '../../../lib/eccDdicLookup';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicActivate,
@@ -46,7 +47,7 @@ Workflow:
 6. Returns updated data element details
 
 Supported type_kind values:
-- domain: Based on ABAP domain (requires type_name = domain name)
+- domain: Based on ABAP domain (requires type_name = domain name; without ADT, leave type_name out to keep the current type)
 - predefinedAbapType: Direct ABAP type (requires data_type, length, decimals)
 - refToPredefinedAbapType: Reference to ABAP type (requires data_type, length, decimals)
 - refToDictionaryType: Reference to another data element (requires type_name = data element name)
@@ -400,7 +401,14 @@ async function handleUpdateDataElementEcc(
       `UpdateDataElement without ADT supports type_kind 'domain' (S/4 odata also 'predefinedAbapType'), got '${typeKind}'`,
     );
   }
-  if (!builtIn && !args.type_name) {
+  // nothing about the type was sent: keep the current one (MERGE / UPDATE)
+  const keepType =
+    typeKind === 'domain' &&
+    !args.type_name &&
+    !args.data_type &&
+    args.length === undefined &&
+    args.decimals === undefined;
+  if (!builtIn && !keepType && !args.type_name) {
     throw new McpError(
       ErrorCode.InvalidParams,
       `UpdateDataElement (type_kind='domain') requires type_name = domain name`,
@@ -419,38 +427,25 @@ async function handleUpdateDataElementEcc(
         args.length as number,
         args.decimals,
       )
-    : { DOMNAME: (args.type_name as string).toUpperCase() };
+    : keepType
+      ? {}
+      : { DOMNAME: (args.type_name as string).toUpperCase() };
 
-  const dd04v: Record<string, string> = {
-    ROLLNAME: dataElementName,
-    DDLANGUAGE: 'E',
-    ...typeFields,
-    HEADLEN: '55',
-    SCRLEN1: '10',
-    SCRLEN2: '20',
-    SCRLEN3: '40',
-    DDTEXT: args.description || dataElementName,
-    REPTEXT:
-      args.field_label_heading ||
-      args.field_label_medium ||
-      args.description ||
-      dataElementName,
-    SCRTEXT_S: args.field_label_short || dataElementName.substring(0, 10),
-    SCRTEXT_M: args.field_label_medium || args.description || dataElementName,
-    SCRTEXT_L: args.field_label_long || args.description || dataElementName,
-  };
-
-  // S/4 odata updates the current definition: send only what was passed
-  const payload_json = ddicViaDispatch()
-    ? dataElementChangesPayload(args, dataElementName, typeFields)
-    : JSON.stringify({ dd04v });
+  // Both bridges put the sent attributes on top of the current definition
+  // (S/4 odata: UPDATE, ECC: MERGE). Defaults here would overwrite it.
+  const action = ddicViaDispatch() ? 'UPDATE' : 'MERGE';
+  const payload_json = dataElementChangesPayload(
+    args,
+    dataElementName,
+    typeFields,
+  );
 
   try {
     logger?.info(
       `ECC: updating data element ${dataElementName} via ZMCP_ADT_DDIC_DTEL`,
     );
 
-    await callDdicDtel(connection, 'UPDATE', {
+    await callDdicDtel(connection, action, {
       name: dataElementName,
       devclass: args.package_name,
       transport: args.transport_request,
@@ -482,7 +477,7 @@ async function handleUpdateDataElementEcc(
     );
     throw new McpError(
       ErrorCode.InternalError,
-      `Failed to update data element ${dataElementName} (ECC fallback): ${error?.message || String(error)}`,
+      `Failed to update data element ${dataElementName} (ECC fallback): ${error?.message || String(error)}${oldFunctionModuleHint(error)}`,
     );
   }
 }

@@ -14,6 +14,7 @@ import {
   domainChangesPayload,
   usesDdicBridge,
 } from '../../../lib/ddicDispatch';
+import { oldFunctionModuleHint } from '../../../lib/eccDdicLookup';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
   callDdicActivate,
@@ -319,43 +320,15 @@ async function handleUpdateDomainEcc(
   const { connection, logger } = context;
   const shouldActivate = args.activate !== false;
 
-  const length = args.length ?? 100;
-  const decimals = args.decimals ?? 0;
-  const pad6 = (n: number) => String(n).padStart(6, '0');
-  const pad4 = (n: number) => String(n).padStart(4, '0');
-
-  const dd01v: Record<string, string> = {
-    DOMNAME: domainName,
-    DDLANGUAGE: 'E',
-    DATATYPE: (args.datatype || 'CHAR').toUpperCase(),
-    LENG: pad6(length),
-    DECIMALS: pad6(decimals),
-    OUTPUTLEN: pad6(length),
-    DDTEXT: args.description || domainName,
-    LOWERCASE: args.lowercase ? 'X' : '',
-    SIGNFLAG: args.sign_exists ? 'X' : '',
-    CONVEXIT: args.conversion_exit || '',
-    VALEXI: args.fixed_values && args.fixed_values.length > 0 ? 'X' : '',
-    ENTITYTAB: args.value_table || '',
-  };
-
-  const dd07v = (args.fixed_values || []).map((fv, i) => ({
-    DOMNAME: domainName,
-    VALPOS: pad4(i + 1),
-    DDLANGUAGE: 'E',
-    DOMVALUE_L: fv.low,
-    DDTEXT: fv.text,
-  }));
-
-  // S/4 odata updates the current definition: send only what was passed
-  const payload_json = ddicViaDispatch()
-    ? domainChangesPayload(args, domainName)
-    : JSON.stringify({ dd01v, dd07v });
+  // Both bridges put the sent attributes on top of the current definition
+  // (S/4 odata: UPDATE, ECC: MERGE). Defaults here would overwrite it.
+  const action = ddicViaDispatch() ? 'UPDATE' : 'MERGE';
+  const payload_json = domainChangesPayload(args, domainName);
 
   try {
     logger?.info(`ECC: updating domain ${domainName} via ZMCP_ADT_DDIC_DOMA`);
 
-    await callDdicDoma(connection, 'UPDATE', {
+    await callDdicDoma(connection, action, {
       name: domainName,
       devclass: args.package_name,
       transport: args.transport_request,
@@ -386,7 +359,7 @@ async function handleUpdateDomainEcc(
     );
     throw new McpError(
       ErrorCode.InternalError,
-      `Failed to update domain ${domainName} (ECC fallback): ${error?.message || String(error)}`,
+      `Failed to update domain ${domainName} (ECC fallback): ${error?.message || String(error)}${oldFunctionModuleHint(error)}`,
     );
   }
 }

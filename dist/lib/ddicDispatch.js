@@ -12,6 +12,7 @@ exports.usesDdicBridge = usesDdicBridge;
 exports.ddicViaDispatch = ddicViaDispatch;
 exports.domainChangesPayload = domainChangesPayload;
 exports.builtInTypeFields = builtInTypeFields;
+exports.dataElementHelpFields = dataElementHelpFields;
 exports.dataElementChangesPayload = dataElementChangesPayload;
 const adtBlock_1 = require("./adtBlock");
 const odataRfc_1 = require("./odataRfc");
@@ -142,10 +143,24 @@ function builtInTypeFields(dataType, length, decimals = 0) {
         OUTPUTLEN: pad6(length),
     };
 }
+/** Search help and SET/GET parameter as DD04V fields; only what was sent. */
+function dataElementHelpFields(args) {
+    const fields = {};
+    if (args.search_help)
+        fields.SHLPNAME = args.search_help.toUpperCase();
+    if (args.search_help_parameter) {
+        fields.SHLPFIELD = args.search_help_parameter.toUpperCase();
+    }
+    if (args.set_get_parameter) {
+        fields.MEMORYID = args.set_get_parameter.toUpperCase();
+    }
+    return fields;
+}
 function dataElementChangesPayload(args, dataElementName, typeFields) {
     const dd04v = {
         ROLLNAME: dataElementName,
         ...typeFields,
+        ...dataElementHelpFields(args),
     };
     if (args.description)
         dd04v.DDTEXT = args.description;

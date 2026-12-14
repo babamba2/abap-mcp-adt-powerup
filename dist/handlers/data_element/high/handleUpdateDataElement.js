@@ -12,6 +12,7 @@ exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateDataElement = handleUpdateDataElement;
 const clients_1 = require("../../../lib/clients");
 const ddicDispatch_1 = require("../../../lib/ddicDispatch");
+const eccDdicLookup_1 = require("../../../lib/eccDdicLookup");
 const rfcBackend_1 = require("../../../lib/rfcBackend");
 const utils_1 = require("../../../lib/utils");
 const transportValidation_js_1 = require("../../../utils/transportValidation.js");
@@ -29,7 +30,7 @@ Workflow:
 6. Returns updated data element details
 
 Supported type_kind values:
-- domain: Based on ABAP domain (requires type_name = domain name)
+- domain: Based on ABAP domain (requires type_name = domain name; without ADT, leave type_name out to keep the current type)
 - predefinedAbapType: Direct ABAP type (requires data_type, length, decimals)
 - refToPredefinedAbapType: Reference to ABAP type (requires data_type, length, decimals)
 - refToDictionaryType: Reference to another data element (requires type_name = data element name)
@@ -298,7 +299,13 @@ async function handleUpdateDataElementEcc(context, args, dataElementName) {
     if (typeKind !== 'domain' && !builtIn) {
         throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `UpdateDataElement without ADT supports type_kind 'domain' (S/4 odata also 'predefinedAbapType'), got '${typeKind}'`);
     }
-    if (!builtIn && !args.type_name) {
+    // nothing about the type was sent: keep the current one (MERGE / UPDATE)
+    const keepType = typeKind === 'domain' &&
+        !args.type_name &&
+        !args.data_type &&
+        args.length === undefined &&
+        args.decimals === undefined;
+    if (!builtIn && !keepType && !args.type_name) {
         throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `UpdateDataElement (type_kind='domain') requires type_name = domain name`);
     }
     if (builtIn && (!args.data_type || args.length === undefined)) {
@@ -306,31 +313,16 @@ async function handleUpdateDataElementEcc(context, args, dataElementName) {
     }
     const typeFields = builtIn
         ? (0, ddicDispatch_1.builtInTypeFields)(args.data_type, args.length, args.decimals)
-        : { DOMNAME: args.type_name.toUpperCase() };
-    const dd04v = {
-        ROLLNAME: dataElementName,
-        DDLANGUAGE: 'E',
-        ...typeFields,
-        HEADLEN: '55',
-        SCRLEN1: '10',
-        SCRLEN2: '20',
-        SCRLEN3: '40',
-        DDTEXT: args.description || dataElementName,
-        REPTEXT: args.field_label_heading ||
-            args.field_label_medium ||
-            args.description ||
-            dataElementName,
-        SCRTEXT_S: args.field_label_short || dataElementName.substring(0, 10),
-        SCRTEXT_M: args.field_label_medium || args.description || dataElementName,
-        SCRTEXT_L: args.field_label_long || args.description || dataElementName,
-    };
-    // S/4 odata updates the current definition: send only what was passed
-    const payload_json = (0, ddicDispatch_1.ddicViaDispatch)()
-        ? (0, ddicDispatch_1.dataElementChangesPayload)(args, dataElementName, typeFields)
-        : JSON.stringify({ dd04v });
+        : keepType
+            ? {}
+            : { DOMNAME: args.type_name.toUpperCase() };
+    // Both bridges put the sent attributes on top of the current definition
+    // (S/4 odata: UPDATE, ECC: MERGE). Defaults here would overwrite it.
+    const action = (0, ddicDispatch_1.ddicViaDispatch)() ? 'UPDATE' : 'MERGE';
+    const payload_json = (0, ddicDispatch_1.dataElementChangesPayload)(args, dataElementName, typeFields);
     try {
         logger?.info(`ECC: updating data element ${dataElementName} via ZMCP_ADT_DDIC_DTEL`);
-        await (0, rfcBackend_1.callDdicDtel)(connection, 'UPDATE', {
+        await (0, rfcBackend_1.callDdicDtel)(connection, action, {
             name: dataElementName,
             devclass: args.package_name,
             transport: args.transport_request,
@@ -356,7 +348,7 @@ async function handleUpdateDataElementEcc(context, args, dataElementName) {
     }
     catch (error) {
         logger?.error(`ECC UpdateDataElement error for ${dataElementName}: ${error?.message || error}`);
-        throw new utils_1.McpError(utils_1.ErrorCode.InternalError, `Failed to update data element ${dataElementName} (ECC fallback): ${error?.message || String(error)}`);
+        throw new utils_1.McpError(utils_1.ErrorCode.InternalError, `Failed to update data element ${dataElementName} (ECC fallback): ${error?.message || String(error)}${(0, eccDdicLookup_1.oldFunctionModuleHint)(error)}`);
     }
 }
 //# sourceMappingURL=handleUpdateDataElement.js.map

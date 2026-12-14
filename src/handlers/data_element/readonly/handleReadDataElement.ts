@@ -1,5 +1,5 @@
-import { isAdtAllowed } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import { readDdicViaBridge } from '../../../lib/ddicRead';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDdicDtelRead } from '../../../lib/rfcBackend';
@@ -42,7 +42,7 @@ export async function handleReadDataElement(
     if (!data_element_name)
       return return_error(new Error('data_element_name is required'));
 
-    if (!isAdtAllowed()) {
+    if (usesDdicBridge()) {
       return await readDdicViaBridge(
         connection,
         callDdicDtelRead,

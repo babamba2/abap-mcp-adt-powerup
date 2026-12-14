@@ -1,5 +1,6 @@
 import { getSourceBackend } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
+import { isEccSystem, readEccDdicView } from '../../../lib/eccDdicLookup';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { odataObjectAnswer } from '../../../lib/sourceBackend';
 import {
@@ -49,6 +50,26 @@ export async function handleReadView(
         version,
         'source_code',
       );
+    }
+
+    // ECC: SE11 views have no ADT endpoint. Other names fall through (CDS).
+    if (isEccSystem()) {
+      const view = await readEccDdicView(connection, view_name, version);
+      if (view) {
+        return return_response({
+          data: JSON.stringify(
+            {
+              success: true,
+              view_name: view_name.toUpperCase(),
+              version,
+              source_code: JSON.stringify(view),
+              note: 'SE11 view: fields and base tables. Join / selection conditions are not included.',
+            },
+            null,
+            2,
+          ),
+        } as AxiosResponse);
+      }
     }
 
     const client = createAdtClient(connection, logger);

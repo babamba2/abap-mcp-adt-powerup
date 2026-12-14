@@ -10,6 +10,7 @@
 import { createAdtClient } from '../../../lib/clients';
 import {
   builtInTypeFields,
+  dataElementHelpFields,
   ddicViaDispatch,
   usesDdicBridge,
 } from '../../../lib/ddicDispatch';
@@ -385,6 +386,7 @@ async function handleCreateDataElementEcc(
     SCRTEXT_S: args.short_label || dataElementName.substring(0, 10),
     SCRTEXT_M: args.medium_label || args.description || dataElementName,
     SCRTEXT_L: args.long_label || args.description || dataElementName,
+    ...dataElementHelpFields(args),
   };
   if (args.heading_label) {
     dd04v.REPTEXT = args.heading_label;

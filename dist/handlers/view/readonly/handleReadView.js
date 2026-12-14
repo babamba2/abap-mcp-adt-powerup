@@ -4,6 +4,7 @@ exports.TOOL_DEFINITION = void 0;
 exports.handleReadView = handleReadView;
 const adtBlock_1 = require("../../../lib/adtBlock");
 const clients_1 = require("../../../lib/clients");
+const eccDdicLookup_1 = require("../../../lib/eccDdicLookup");
 const sourceBackend_1 = require("../../../lib/sourceBackend");
 const utils_1 = require("../../../lib/utils");
 exports.TOOL_DEFINITION = {
@@ -35,6 +36,21 @@ async function handleReadView(context, args) {
             return (0, utils_1.return_error)(new Error('view_name is required'));
         if ((0, adtBlock_1.getSourceBackend)() === 'odata') {
             return await (0, sourceBackend_1.odataObjectAnswer)(connection, 'DDLS', 'view_name', view_name, version, 'source_code');
+        }
+        // ECC: SE11 views have no ADT endpoint. Other names fall through (CDS).
+        if ((0, eccDdicLookup_1.isEccSystem)()) {
+            const view = await (0, eccDdicLookup_1.readEccDdicView)(connection, view_name, version);
+            if (view) {
+                return (0, utils_1.return_response)({
+                    data: JSON.stringify({
+                        success: true,
+                        view_name: view_name.toUpperCase(),
+                        version,
+                        source_code: JSON.stringify(view),
+                        note: 'SE11 view: fields and base tables. Join / selection conditions are not included.',
+                    }, null, 2),
+                });
+            }
         }
         const client = (0, clients_1.createAdtClient)(connection, logger);
         const viewName = view_name.toUpperCase();

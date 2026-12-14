@@ -16,12 +16,17 @@ import {
   return_response,
   safeCheckOperation,
 } from '../../../lib/utils';
+import {
+  ALTER_FIELDS_PROPERTIES,
+  type EccAlterArgs,
+  handleAlterFieldsEcc,
+} from '../../table/high/alterFieldsEcc';
 
 export const TOOL_DEFINITION = {
   name: 'UpdateStructure',
   available_in: ['onprem', 'cloud'] as const,
   description:
-    'Update DDL source code of an existing ABAP structure. Locks the structure, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing structures without re-creating metadata.',
+    'Update DDL source code of an existing ABAP structure (on ECC: use add_fields / change_fields / remove_fields instead). Locks the structure, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing structures without re-creating metadata.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -35,6 +40,7 @@ export const TOOL_DEFINITION = {
         description:
           "Complete DDL source code for structure. Example: '@EndUserText.label : \\'My Structure\\' @AbapCatalog.tableCategory : #TRANSPARENT define structure zz_s_test_001 { client : abap.clnt not null; id : abap.char(10); name : abap.char(255); }'",
       },
+      ...ALTER_FIELDS_PROPERTIES,
       transport_request: {
         type: 'string',
         description:
@@ -45,13 +51,13 @@ export const TOOL_DEFINITION = {
         description: 'Activate structure after source update. Default: true.',
       },
     },
-    required: ['structure_name', 'ddl_code'],
+    required: ['structure_name'],
   },
 } as const;
 
-interface UpdateStructureArgs {
+interface UpdateStructureArgs extends EccAlterArgs {
   structure_name: string;
-  ddl_code: string;
+  ddl_code?: string;
   transport_request?: string;
   activate?: boolean;
 }
@@ -76,13 +82,19 @@ export async function handleUpdateStructure(
     } = args as UpdateStructureArgs;
 
     // Validation
-    if (!structure_name || !ddl_code) {
-      return return_error(
-        new Error('structure_name and ddl_code are required'),
-      );
+    if (!structure_name) {
+      return return_error(new Error('structure_name is required'));
     }
 
     const structureName = structure_name.toUpperCase();
+
+    // ECC has no DDL source: fields are changed through the DDIC bridge.
+    if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+      return await handleAlterFieldsEcc(context, structureName, args);
+    }
+    if (!ddl_code) {
+      return return_error(new Error('ddl_code is required'));
+    }
 
     logger?.info(`Starting structure source update: ${structureName}`);
 

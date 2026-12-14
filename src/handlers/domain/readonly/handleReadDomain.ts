@@ -1,5 +1,5 @@
-import { isAdtAllowed } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import { readDdicViaBridge } from '../../../lib/ddicRead';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDdicDomaRead } from '../../../lib/rfcBackend';
@@ -41,7 +41,7 @@ export async function handleReadDomain(
     const { domain_name, version = 'active' } = args;
     if (!domain_name) return return_error(new Error('domain_name is required'));
 
-    if (!isAdtAllowed()) {
+    if (usesDdicBridge()) {
       return await readDdicViaBridge(
         connection,
         callDdicDomaRead,

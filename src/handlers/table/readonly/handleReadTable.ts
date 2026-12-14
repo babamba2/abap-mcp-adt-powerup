@@ -1,5 +1,5 @@
-import { isAdtAllowed } from '../../../lib/adtBlock';
 import { createAdtClient } from '../../../lib/clients';
+import { usesDdicBridge } from '../../../lib/ddicDispatch';
 import { readDdicViaBridge } from '../../../lib/ddicRead';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import { callDdicTablRead } from '../../../lib/rfcBackend';
@@ -41,7 +41,7 @@ export async function handleReadTable(
     const { table_name, version = 'active' } = args;
     if (!table_name) return return_error(new Error('table_name is required'));
 
-    if (!isAdtAllowed()) {
+    if (usesDdicBridge()) {
       return await readDdicViaBridge(
         connection,
         callDdicTablRead,

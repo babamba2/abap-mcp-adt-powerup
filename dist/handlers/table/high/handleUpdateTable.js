@@ -13,10 +13,11 @@ exports.handleUpdateTable = handleUpdateTable;
 const fast_xml_parser_1 = require("fast-xml-parser");
 const clients_1 = require("../../../lib/clients");
 const utils_1 = require("../../../lib/utils");
+const alterFieldsEcc_1 = require("./alterFieldsEcc");
 exports.TOOL_DEFINITION = {
     name: 'UpdateTable',
     available_in: ['onprem', 'cloud'],
-    description: 'Update DDL source code of an existing ABAP table. Locks the table, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing tables without re-creating metadata.',
+    description: 'Update DDL source code of an existing ABAP table (on ECC: use add_fields / change_fields / remove_fields instead). Locks the table, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing tables without re-creating metadata.',
     inputSchema: {
         type: 'object',
         properties: {
@@ -28,6 +29,7 @@ exports.TOOL_DEFINITION = {
                 type: 'string',
                 description: "Complete DDL source code for a TRANSPARENT TABLE. IMPORTANT — use the MANDT data element for the client key ('key mandt : mandt not null'), NOT 'abap.clnt' (that's CDS-view syntax). Standard SAP tables (MARA, T001, VBAK, …) all use MANDT. The annotation block CreateTable seeded must be preserved verbatim: #NOT_EXTENSIBLE enhancement category, #TRANSPARENT tableCategory, #A deliveryClass, #RESTRICTED dataMaintenance. Example: '@EndUserText.label : \\'My Table\\' @AbapCatalog.enhancement.category : #NOT_EXTENSIBLE @AbapCatalog.tableCategory : #TRANSPARENT @AbapCatalog.deliveryClass : #A @AbapCatalog.dataMaintenance : #RESTRICTED define table ztst_table { key mandt : mandt not null; key id : abap.char(10); name : abap.char(255); }'",
             },
+            ...alterFieldsEcc_1.ALTER_FIELDS_PROPERTIES,
             transport_request: {
                 type: 'string',
                 description: 'Transport request. Optional if the object is local or already in one.',
@@ -37,7 +39,7 @@ exports.TOOL_DEFINITION = {
                 description: 'Activate table after source update. Default: true.',
             },
         },
-        required: ['table_name', 'ddl_code'],
+        required: ['table_name'],
     },
 };
 /**
@@ -51,17 +53,16 @@ async function handleUpdateTable(context, args) {
     try {
         const { table_name, ddl_code, transport_request, activate = true, } = args;
         // Validation
-        if (!table_name || !ddl_code) {
-            return (0, utils_1.return_error)(new Error('table_name and ddl_code are required'));
+        if (!table_name) {
+            return (0, utils_1.return_error)(new Error('table_name is required'));
         }
         const tableName = table_name.toUpperCase();
-        // ECC fallback — see handleCreateTable for rationale. UpdateTable
-        // accepts CDS DDL source which ECC cannot consume directly.
+        // ECC has no DDL source: fields are changed through the DDIC bridge.
         if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
-            throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `UpdateTable is not supported on ECC via this MCP tool. ` +
-                `ECC's DDIC write layer is row-based (DD03P), not CDS-DDL-based. ` +
-                `Call the OData FunctionImport /DdicTabl on ZMCP_ADT_SRV directly with ` +
-                `IV_ACTION='UPDATE' and IV_PAYLOAD_JSON = '{"dd02v":{...},"dd03p":[...]}'.`);
+            return await (0, alterFieldsEcc_1.handleAlterFieldsEcc)(context, tableName, args);
+        }
+        if (!ddl_code) {
+            return (0, utils_1.return_error)(new Error('ddl_code is required'));
         }
         logger?.info(`Starting table source update: ${tableName}`);
         try {

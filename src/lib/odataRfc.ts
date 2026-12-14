@@ -542,9 +542,12 @@ export interface DdicResult {
   result: any; // {saved, state, name} on CREATE/UPDATE; {deleted, name} on DELETE; {activated, rc, type, name} on ACTIVATE
 }
 
+/** MERGE (DTEL / DOMA) and ALTER_FIELDS (TABL) are ECC-only server actions. */
+type DdicAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'MERGE' | 'ALTER_FIELDS';
+
 async function callDdicObject(
   functionImport: 'DdicTabl' | 'DdicDtel' | 'DdicDoma' | 'DdicTtyp',
-  action: 'CREATE' | 'UPDATE' | 'DELETE',
+  action: DdicAction,
   params: {
     name: string;
     devclass?: string;
@@ -574,7 +577,7 @@ async function callDdicObject(
 
 export async function callDdicTabl(
   _connection: IAbapConnection,
-  action: 'CREATE' | 'UPDATE' | 'DELETE',
+  action: DdicAction,
   params: {
     name: string;
     devclass?: string;
@@ -587,7 +590,7 @@ export async function callDdicTabl(
 
 export async function callDdicDtel(
   _connection: IAbapConnection,
-  action: 'CREATE' | 'UPDATE' | 'DELETE',
+  action: DdicAction,
   params: {
     name: string;
     devclass?: string;
@@ -600,7 +603,7 @@ export async function callDdicDtel(
 
 export async function callDdicDoma(
   _connection: IAbapConnection,
-  action: 'CREATE' | 'UPDATE' | 'DELETE',
+  action: DdicAction,
   params: {
     name: string;
     devclass?: string;

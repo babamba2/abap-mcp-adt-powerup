@@ -9,6 +9,7 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { isEccSystem, readEccTypeInfo } from '../../../lib/eccDdicLookup';
 import { objectsListCache } from '../../../lib/getObjectsListCache';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
 import {
@@ -189,6 +190,20 @@ export async function handleGetTypeInfo(context: HandlerContext, args: any) {
 
   try {
     const typeName = args.type_name;
+
+    // ECC has no ADT DDIC resources: ask the read bridge. Table types have
+    // no bridge read and go on to the ADT lookups.
+    if (isEccSystem()) {
+      const info = await readEccTypeInfo(connection, typeName);
+      if (info) {
+        const mcpResult = {
+          isError: false,
+          content: [{ type: 'json', json: info }],
+        };
+        objectsListCache.setCache(mcpResult);
+        return mcpResult;
+      }
+    }
     const encodedTypeName = encodeSapObjectName(typeName);
     const uri = encodeURIComponent(
       `/sap/bc/adt/ddic/domains/${typeName.toLowerCase()}`,

@@ -204,8 +204,28 @@ export function builtInTypeFields(
   };
 }
 
+/** Search help and SET/GET parameter as DD04V fields; only what was sent. */
+export function dataElementHelpFields(args: {
+  search_help?: string;
+  search_help_parameter?: string;
+  set_get_parameter?: string;
+}): Record<string, string> {
+  const fields: Record<string, string> = {};
+  if (args.search_help) fields.SHLPNAME = args.search_help.toUpperCase();
+  if (args.search_help_parameter) {
+    fields.SHLPFIELD = args.search_help_parameter.toUpperCase();
+  }
+  if (args.set_get_parameter) {
+    fields.MEMORYID = args.set_get_parameter.toUpperCase();
+  }
+  return fields;
+}
+
 export function dataElementChangesPayload(
   args: {
+    search_help?: string;
+    search_help_parameter?: string;
+    set_get_parameter?: string;
     description?: string;
     field_label_short?: string;
     field_label_medium?: string;
@@ -218,6 +238,7 @@ export function dataElementChangesPayload(
   const dd04v: Record<string, string> = {
     ROLLNAME: dataElementName,
     ...typeFields,
+    ...dataElementHelpFields(args),
   };
   if (args.description) dd04v.DDTEXT = args.description;
   if (args.field_label_heading) {
