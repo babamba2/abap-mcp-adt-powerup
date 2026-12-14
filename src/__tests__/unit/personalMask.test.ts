@@ -449,11 +449,17 @@ describe('handlers with mask', () => {
       'ddic_fields',
       'default_deny',
       'masked_columns',
+      'reasons',
       'version',
     ]);
     expect(b.masking).toMatchObject({
       version: MASK_VERSION,
       masked_columns: ['NAME1', 'ZZNEW'],
+    });
+    // reasons: column → fixed reason code only, never a value
+    expect(b.masking.reasons).toEqual({
+      NAME1: 'personal_pattern',
+      ZZNEW: 'no_ddic',
     });
     expect(b.rows[0]).toMatchObject({
       KUNNR: '0000001',

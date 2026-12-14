@@ -414,7 +414,43 @@ export type FieldDdic = {
   domname: string;
   /** DDIC data type (CURR, QUAN, CUKY, UNIT, …) when the source gives it. */
   datatype?: string;
+  /** Field length when the source gives it (ECC DDIC read). */
+  leng?: number;
+  /** Set by the server after reading the domain: CHAR 1 with fixed values 'X' / blank only. */
+  flag?: boolean;
 };
+
+/**
+ * A domain that is a plain yes / no flag like XFELD: CHAR, length 1, fixed values
+ * 'X' and blank only (no intervals). Such a field is kept clear like XFELD,
+ * unless a personal shape matches first (e.g. BU_XSEXM).
+ */
+export function isFlagDomain(domain: {
+  datatype?: unknown;
+  leng?: unknown;
+  fixed_values?: unknown;
+}): boolean {
+  if (up(domain?.datatype as string) !== 'CHAR' || Number(domain?.leng) !== 1)
+    return false;
+  const values = domain?.fixed_values;
+  if (!Array.isArray(values) || values.length === 0) return false;
+  let hasX = false;
+  for (const v of values) {
+    const low = String((v as any)?.low ?? '').trim();
+    const high = String((v as any)?.high ?? '').trim();
+    if (high) return false;
+    if (low === 'X') hasX = true;
+    else if (low !== '') return false;
+  }
+  return hasX;
+}
+
+/** Why a column was masked, per column in `masking.reasons` (no values). */
+export type MaskReason =
+  | 'personal_pattern'
+  | 'not_on_allow_list'
+  | 'no_ddic'
+  | 'not_a_table_field';
 export type TableDdic = Record<string, FieldDdic>;
 
 /** Field-name shapes of personal data (names, phone / fax / mobile, e-mail, birth, street lines, bank and tax numbers). */
@@ -434,6 +470,8 @@ export const PERSONAL_NAME_PATTERNS: readonly RegExp[] = [
   /^CITY\d?$/,
   /IBAN|BANKN/,
   /^STCD\d$/,
+  // sensitive one-character flags too (a yes / no domain alone does not clear them)
+  /SEX|GENDER|DISAB|HANDIC|RELIG|KONFE/,
 ];
 /** Data element / domain shapes of personal data — checked on the source field's DDIC. */
 export const PERSONAL_DDIC_PATTERNS: readonly RegExp[] = [
@@ -455,6 +493,7 @@ export const PERSONAL_DDIC_PATTERNS: readonly RegExp[] = [
   /NAME\d?$|_NAME|NAME_/,
   /CONTACT|ANSPR|SACHB|OWNER|RESP_?PERS|TITLE_LET|SALUT/,
   /HOMEPAGE|URL|URI$|IP_?ADDR/,
+  /SEX|GENDER|DISAB|HANDIC|RELIG|KONFE/,
 ];
 
 export function isPersonalField(
@@ -675,7 +714,8 @@ export function isClearField(
   return (
     CLEAR_DDIC.has(up(ddic.rollname)) ||
     CLEAR_DDIC.has(up(ddic.domname)) ||
-    CLEAR_DATATYPES.has(up(ddic.datatype))
+    CLEAR_DATATYPES.has(up(ddic.datatype)) ||
+    ddic.flag === true
   );
 }
 
@@ -745,10 +785,20 @@ export function ddicFromTableData(body: string): TableDdic | null {
         k.fieldname &&
         !k.fieldname.startsWith('.')
       ) {
+        const leng = Number(k.leng ?? k.length);
+        const prev = fields[up(k.fieldname)];
+        // the same field name also appears in foreign-key / search-help lists
+        // without its type: never let such a row wipe what is already known
         fields[up(k.fieldname)] = {
-          rollname: up(k.rollname || k.data_element || ''),
-          domname: up(k.domname || k.domain || ''),
-          datatype: up(k.datatype || k.data_type || ''),
+          rollname:
+            up(k.rollname || k.data_element || '') || prev?.rollname || '',
+          domname: up(k.domname || k.domain || '') || prev?.domname || '',
+          datatype: up(k.datatype || k.data_type || '') || prev?.datatype || '',
+          ...(Number.isFinite(leng) && leng > 0
+            ? { leng }
+            : prev?.leng
+              ? { leng: prev.leng }
+              : {}),
         };
       }
       for (const v of Object.values(o as Record<string, unknown>))
@@ -934,8 +984,10 @@ export function maskRows(
 ): {
   rows: Record<string, unknown>[];
   masked: string[];
+  reasons: Record<string, MaskReason>;
 } {
   const masked = new Set<string>();
+  const reasons: Record<string, MaskReason> = {};
   // output column → source field (null: not a field of the table → personal)
   const source = (col: string): string | null => {
     const C = up(col);
@@ -947,25 +999,30 @@ export function maskRows(
           : null;
     return C;
   };
-  const personal = (col: string): boolean => {
+  // why a column is masked; null = kept clear
+  const reasonOf = (col: string): MaskReason | null => {
     const src = source(col);
-    if (!src) return true;
+    if (!src) return 'not_a_table_field';
     const dd = opts.ddic[src];
-    if (!dd) return true;
-    return !isClearField(src, extra, dd) || isPersonalField(col, extra);
+    if (!dd) return 'no_ddic';
+    if (isPersonalField(src, extra, dd) || isPersonalField(col, extra))
+      return 'personal_pattern';
+    return isClearField(src, extra, dd) ? null : 'not_on_allow_list';
   };
   const out = rows.map((r) => {
     const o: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(r || {})) {
-      if (personal(k) && String(v ?? '').trim()) {
+      const reason = reasonOf(k);
+      if (reason && String(v ?? '').trim()) {
         masked.add(up(k));
+        reasons[up(k)] = reason;
         // the source field, so an alias does not change the token
         o[k] = maskToken(v, opts.table, source(k) ?? k, salt, opts.secret);
       } else o[k] = v;
     }
     return o;
   });
-  return { rows: out, masked: [...masked].sort() };
+  return { rows: out, masked: [...masked].sort(), reasons };
 }
 
 export type MaskSpec = { salt: string; extraFields: string[] };

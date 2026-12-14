@@ -5,9 +5,12 @@
 import type { IAbapConnection } from '@babamba2/mcp-abap-adt-interfaces';
 import * as z from 'zod';
 import { createAdtClient } from '../clients';
-import { callDdicTablRead } from '../rfcBackend';
+import { callDdicDomaRead, callDdicTablRead } from '../rfcBackend';
 import {
   ddicFromTableData,
+  isClearField,
+  isFlagDomain,
+  isPersonalField,
   isRefusedTable,
   MASK_VERSION,
   type MaskSpec,
@@ -64,7 +67,8 @@ export async function resolveTableDdic(
   logger?: { info?: (m: string) => void },
 ): Promise<TableDdic> {
   let body: string;
-  if (process.env.SAP_VERSION?.toUpperCase() === 'ECC') {
+  const ecc = process.env.SAP_VERSION?.toUpperCase() === 'ECC';
+  if (ecc) {
     const bridge = await callDdicTablRead(connection, { name: table });
     if (bridge.subrc !== 0)
       throw new Error(
@@ -83,8 +87,47 @@ export async function resolveTableDdic(
     throw new Error(
       `DDIC of ${table} has no fields this server can read; rows are not returned`,
     );
+  if (ecc) await markFlagDomains(connection, ddic);
   return ddic;
 }
+
+/** Most domains read per masked read for the yes / no flag check. */
+const MAX_FLAG_DOMAINS = 30;
+
+/**
+ * ECC: a CHAR 1 field that is not on the clear list is kept clear when its domain is a
+ * plain 'X' / blank flag (like XFELD). Personal fields are never looked at; a domain
+ * that cannot be read leaves the field masked.
+ */
+export async function markFlagDomains(
+  connection: IAbapConnection,
+  ddic: TableDdic,
+  readDomain: typeof callDdicDomaRead = callDdicDomaRead,
+): Promise<void> {
+  const byDomain = new Map<string, string[]>();
+  for (const [field, dd] of Object.entries(ddic)) {
+    if (
+      !dd.domname ||
+      up(dd.datatype) !== 'CHAR' ||
+      dd.leng !== 1 ||
+      isPersonalField(field, [], dd) ||
+      isClearField(field, [], dd)
+    )
+      continue;
+    byDomain.set(dd.domname, [...(byDomain.get(dd.domname) ?? []), field]);
+  }
+  for (const [domain, fields] of [...byDomain].slice(0, MAX_FLAG_DOMAINS)) {
+    try {
+      const read = await readDomain(connection, { name: domain });
+      if (read.subrc === 0 && isFlagDomain(read.result as any))
+        for (const f of fields) ddic[f].flag = true;
+    } catch {
+      // not readable: the field stays masked
+    }
+  }
+}
+
+const up = (s: unknown): string => String(s ?? '').toUpperCase();
 
 /** Refuses a masked read of a personal / credential table (any of `tables`). */
 export function refuseMaskedTables(tables: readonly string[]): void {
@@ -132,6 +175,8 @@ export function maskPayload(
       version: MASK_VERSION,
       default_deny: true,
       masked_columns: result.masked,
+      // per masked column: personal_pattern | not_on_allow_list | no_ddic | not_a_table_field
+      reasons: result.reasons,
       ddic_fields: Object.keys(ddic).length,
     },
   };

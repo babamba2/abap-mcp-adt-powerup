@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MASK_VERSION = exports.CLEAR_DATATYPES = exports.CLEAR_DDIC = exports.PERSONAL_DDIC_PATTERNS = exports.PERSONAL_NAME_PATTERNS = exports.PERSONAL_DOMAIN = exports.PERSONAL_DTEL = exports.PERSONAL_EXACT = void 0;
+exports.isFlagDomain = isFlagDomain;
 exports.isPersonalField = isPersonalField;
 exports.isClearField = isClearField;
 exports.isRefusedTable = isRefusedTable;
@@ -415,6 +416,30 @@ const REFUSED_TABLES = [
     /^TIBAN$/,
     /^PCA_/,
 ];
+/**
+ * A domain that is a plain yes / no flag like XFELD: CHAR, length 1, fixed values
+ * 'X' and blank only (no intervals). Such a field is kept clear like XFELD,
+ * unless a personal shape matches first (e.g. BU_XSEXM).
+ */
+function isFlagDomain(domain) {
+    if (up(domain?.datatype) !== 'CHAR' || Number(domain?.leng) !== 1)
+        return false;
+    const values = domain?.fixed_values;
+    if (!Array.isArray(values) || values.length === 0)
+        return false;
+    let hasX = false;
+    for (const v of values) {
+        const low = String(v?.low ?? '').trim();
+        const high = String(v?.high ?? '').trim();
+        if (high)
+            return false;
+        if (low === 'X')
+            hasX = true;
+        else if (low !== '')
+            return false;
+    }
+    return hasX;
+}
 /** Field-name shapes of personal data (names, phone / fax / mobile, e-mail, birth, street lines, bank and tax numbers). */
 exports.PERSONAL_NAME_PATTERNS = [
     /^NAME(\d|_|$|V$|COMBINED|MIDDLE)/,
@@ -432,6 +457,8 @@ exports.PERSONAL_NAME_PATTERNS = [
     /^CITY\d?$/,
     /IBAN|BANKN/,
     /^STCD\d$/,
+    // sensitive one-character flags too (a yes / no domain alone does not clear them)
+    /SEX|GENDER|DISAB|HANDIC|RELIG|KONFE/,
 ];
 /** Data element / domain shapes of personal data — checked on the source field's DDIC. */
 exports.PERSONAL_DDIC_PATTERNS = [
@@ -453,6 +480,7 @@ exports.PERSONAL_DDIC_PATTERNS = [
     /NAME\d?$|_NAME|NAME_/,
     /CONTACT|ANSPR|SACHB|OWNER|RESP_?PERS|TITLE_LET|SALUT/,
     /HOMEPAGE|URL|URI$|IP_?ADDR/,
+    /SEX|GENDER|DISAB|HANDIC|RELIG|KONFE/,
 ];
 function isPersonalField(name, extra = [], ddic = null) {
     const n = up(name);
@@ -664,7 +692,8 @@ function isClearField(name, extra = [], ddic = null) {
         return false;
     return (exports.CLEAR_DDIC.has(up(ddic.rollname)) ||
         exports.CLEAR_DDIC.has(up(ddic.domname)) ||
-        exports.CLEAR_DATATYPES.has(up(ddic.datatype)));
+        exports.CLEAR_DATATYPES.has(up(ddic.datatype)) ||
+        ddic.flag === true);
 }
 function isRefusedTable(name) {
     const t = up(name);
@@ -723,10 +752,19 @@ function ddicFromTableData(body) {
             if (typeof k.fieldname === 'string' &&
                 k.fieldname &&
                 !k.fieldname.startsWith('.')) {
+                const leng = Number(k.leng ?? k.length);
+                const prev = fields[up(k.fieldname)];
+                // the same field name also appears in foreign-key / search-help lists
+                // without its type: never let such a row wipe what is already known
                 fields[up(k.fieldname)] = {
-                    rollname: up(k.rollname || k.data_element || ''),
-                    domname: up(k.domname || k.domain || ''),
-                    datatype: up(k.datatype || k.data_type || ''),
+                    rollname: up(k.rollname || k.data_element || '') || prev?.rollname || '',
+                    domname: up(k.domname || k.domain || '') || prev?.domname || '',
+                    datatype: up(k.datatype || k.data_type || '') || prev?.datatype || '',
+                    ...(Number.isFinite(leng) && leng > 0
+                        ? { leng }
+                        : prev?.leng
+                            ? { leng: prev.leng }
+                            : {}),
                 };
             }
             for (const v of Object.values(o))
@@ -885,6 +923,7 @@ function parseStrictSelect(sql) {
 /** Mask rows default-deny. */
 function maskRows(rows, salt, extra, opts) {
     const masked = new Set();
+    const reasons = {};
     // output column → source field (null: not a field of the table → personal)
     const source = (col) => {
         const C = up(col);
@@ -896,20 +935,25 @@ function maskRows(rows, salt, extra, opts) {
                     : null;
         return C;
     };
-    const personal = (col) => {
+    // why a column is masked; null = kept clear
+    const reasonOf = (col) => {
         const src = source(col);
         if (!src)
-            return true;
+            return 'not_a_table_field';
         const dd = opts.ddic[src];
         if (!dd)
-            return true;
-        return !isClearField(src, extra, dd) || isPersonalField(col, extra);
+            return 'no_ddic';
+        if (isPersonalField(src, extra, dd) || isPersonalField(col, extra))
+            return 'personal_pattern';
+        return isClearField(src, extra, dd) ? null : 'not_on_allow_list';
     };
     const out = rows.map((r) => {
         const o = {};
         for (const [k, v] of Object.entries(r || {})) {
-            if (personal(k) && String(v ?? '').trim()) {
+            const reason = reasonOf(k);
+            if (reason && String(v ?? '').trim()) {
                 masked.add(up(k));
+                reasons[up(k)] = reason;
                 // the source field, so an alias does not change the token
                 o[k] = maskToken(v, opts.table, source(k) ?? k, salt, opts.secret);
             }
@@ -918,7 +962,7 @@ function maskRows(rows, salt, extra, opts) {
         }
         return o;
     });
-    return { rows: out, masked: [...masked].sort() };
+    return { rows: out, masked: [...masked].sort(), reasons };
 }
 /** The `mask` argument, checked; a string says what is wrong; null when absent. */
 function maskSpecFrom(raw) {

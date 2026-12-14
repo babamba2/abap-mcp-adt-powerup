@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [4.18.0] - 2026-12-14
+
+### Fixed
+- **Masked reads (`mask`) hid plain yes / no flags.** A CHAR 1 field whose data element and domain were not on the clear list was masked, so a custom 'X' / blank flag could not be checked. Empty values were never masked, so a DEV read (blank) and a production read ('X') looked different. On ECC the server now reads the domain of such a field: CHAR 1 with fixed values 'X' and blank only (like XFELD) stays clear. A field with a personal shape is never looked at, and a domain that cannot be read leaves the field masked. S/4HANA is unchanged.
+- **More personal shapes:** a field, data element or domain containing SEX, GENDER, DISAB, HANDIC, RELIG or KONFE is personal, so a custom gender or disability flag is not cleared as a yes / no flag.
+- **DDIC parsing:** a foreign-key row of a field no longer wipes its data element, domain and type. The length is kept.
+
+### Added
+- **`masking.reasons`:** for each masked column, why it was masked: `personal_pattern`, `not_on_allow_list`, `no_ddic` or `not_a_table_field` (no values).
+
 ## [4.17.0] - 2026-12-11
 
 ### Added
