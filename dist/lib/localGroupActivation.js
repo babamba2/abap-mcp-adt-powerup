@@ -283,6 +283,7 @@ async function activateObjectsLocal(connection, objects, options = {}) {
             type: obj.type,
             uri: obj.uri,
             parentName: obj.parent_name,
+            ecc: (0, resolveAdtUri_1.isEccActivationTarget)(),
         }),
     }));
     const xmlBody = buildObjectReferencesXml(resolved);

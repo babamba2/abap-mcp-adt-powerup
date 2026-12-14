@@ -26,6 +26,36 @@ export interface ResolveUriArgs {
   uri?: string;
   /** Parent name (function group for FUGR/FF and FUGR/I). */
   parentName?: string;
+  /**
+   * ECC (BASIS < 7.50): ADT has no /sap/bc/adt/ddic/* mapping there ("No
+   * URI-Mapping defined"). DDIC objects get the generic workbench URI that
+   * ECC itself lists in /sap/bc/adt/activation/inactiveobjects.
+   */
+  ecc?: boolean;
+}
+
+/** ECC workbench object type (type + subtype, lower case) per DDIC type. */
+const ECC_DDIC_VIT: Record<string, string> = {
+  TABL: 'tabldt',
+  'TABL/DT': 'tabldt',
+  STRU: 'tablds',
+  'STRU/DS': 'tablds',
+  'TABL/DS': 'tablds',
+  VIEW: 'viewdv',
+  'VIEW/DV': 'viewdv',
+  DTEL: 'dtelde',
+  'DTEL/DE': 'dtelde',
+  DOMA: 'domadd',
+  'DOMA/DD': 'domadd',
+  TTYP: 'ttypda',
+  'TTYP/DA': 'ttypda',
+  'TTYP/DF': 'ttypda',
+  'TTYP/TT': 'ttypda',
+};
+
+/** True when the connected system is ECC (SAP_VERSION=ECC). */
+export function isEccActivationTarget(): boolean {
+  return process.env.SAP_VERSION?.toUpperCase() === 'ECC';
 }
 
 /**
@@ -45,6 +75,10 @@ export function resolveAdtUri(args: ResolveUriArgs): string {
   }
   const type = (args.type ?? '').toUpperCase();
   const lowerName = encodeSapObjectName(name).toLowerCase();
+
+  if (args.ecc && ECC_DDIC_VIT[type]) {
+    return `/sap/bc/adt/vit/wb/object_type/${ECC_DDIC_VIT[type]}/object_name/${encodeSapObjectName(name.toUpperCase())}`;
+  }
 
   switch (type) {
     // ── Programs ──────────────────────────────────────────────────────

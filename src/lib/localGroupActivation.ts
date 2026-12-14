@@ -23,7 +23,7 @@
 import type { IAbapConnection } from '@babamba2/mcp-abap-adt-interfaces';
 import { XMLParser } from 'fast-xml-parser';
 import { createAdtClient } from './clients';
-import { resolveAdtUri } from './resolveAdtUri';
+import { isEccActivationTarget, resolveAdtUri } from './resolveAdtUri';
 import { makeAdtRequestWithTimeout } from './utils';
 
 export interface ActivationObjectInput {
@@ -405,6 +405,7 @@ export async function activateObjectsLocal(
       type: obj.type,
       uri: obj.uri,
       parentName: obj.parent_name,
+      ecc: isEccActivationTarget(),
     }),
   }));
 

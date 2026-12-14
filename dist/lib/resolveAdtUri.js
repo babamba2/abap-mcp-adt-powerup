@@ -18,8 +18,31 @@
  * the caller left `uri` blank.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.isEccActivationTarget = isEccActivationTarget;
 exports.resolveAdtUri = resolveAdtUri;
 const utils_1 = require("./utils");
+/** ECC workbench object type (type + subtype, lower case) per DDIC type. */
+const ECC_DDIC_VIT = {
+    TABL: 'tabldt',
+    'TABL/DT': 'tabldt',
+    STRU: 'tablds',
+    'STRU/DS': 'tablds',
+    'TABL/DS': 'tablds',
+    VIEW: 'viewdv',
+    'VIEW/DV': 'viewdv',
+    DTEL: 'dtelde',
+    'DTEL/DE': 'dtelde',
+    DOMA: 'domadd',
+    'DOMA/DD': 'domadd',
+    TTYP: 'ttypda',
+    'TTYP/DA': 'ttypda',
+    'TTYP/DF': 'ttypda',
+    'TTYP/TT': 'ttypda',
+};
+/** True when the connected system is ECC (SAP_VERSION=ECC). */
+function isEccActivationTarget() {
+    return process.env.SAP_VERSION?.toUpperCase() === 'ECC';
+}
 /**
  * Resolve the canonical ADT URI for an object. Explicit `uri` input wins.
  *
@@ -37,6 +60,9 @@ function resolveAdtUri(args) {
     }
     const type = (args.type ?? '').toUpperCase();
     const lowerName = (0, utils_1.encodeSapObjectName)(name).toLowerCase();
+    if (args.ecc && ECC_DDIC_VIT[type]) {
+        return `/sap/bc/adt/vit/wb/object_type/${ECC_DDIC_VIT[type]}/object_name/${(0, utils_1.encodeSapObjectName)(name.toUpperCase())}`;
+    }
     switch (type) {
         // ── Programs ──────────────────────────────────────────────────────
         case 'PROG':
