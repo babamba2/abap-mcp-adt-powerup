@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
+  conditionFields,
   dispatchErrorText,
   handleGetRemoteTableContents,
   readRemoteDestinations,
@@ -59,6 +60,18 @@ describe('splitWhereLines', () => {
     expect(splitWhereLines("NAME1 = 'O''BRIEN AND CO'")).toEqual([
       "NAME1 = 'O''BRIEN AND CO'",
     ]);
+  });
+
+  it('splits a long IN list without blanks after its commas, never inside a literal', () => {
+    const values = Array.from({ length: 30 }, (_, i) => `'00000${i},(${i})'`);
+    const cond = `(VBELN IN(${values.join(',')}))AND(VKORG='1000')`;
+    const lines = splitWhereLines(cond);
+    for (const l of lines) {
+      expect(l.length).toBeLessThanOrEqual(72);
+      expect((l.match(/'/g) ?? []).length % 2).toBe(0);
+    }
+    for (const v of values) expect(lines.some((l) => l.includes(v))).toBe(true);
+    expect(lines.join('').replace(/\s/g, '')).toBe(cond.replace(/\s/g, ''));
   });
 
   it('refuses an unclosed quote', () => {
@@ -227,6 +240,115 @@ describe('count_only', () => {
       count_only: true,
     });
     expect(textOf(old)).toMatch(/REMOTE_COUNT is not in ZMCP_ADT_DISPATCH/);
+  });
+});
+
+describe('a refused read is explained from the remote DD03L', () => {
+  const fail = (text: string) => () =>
+    Promise.reject(
+      new Error(
+        `ZMCP_ADT_DISPATCH error (action=REMOTE_READ, subrc=4): REMOTE_READ: ${text}`,
+      ),
+    );
+  const ok = async () => ({
+    result: {
+      rows: [
+        { FIELDNAME: 'PIKMG', POSITION: '0003', LENG: '000015' },
+        { FIELDNAME: '.INCLUDE', POSITION: '0002', LENG: '000000' },
+        { FIELDNAME: 'VBELN', POSITION: '0001', LENG: '000010' },
+        { FIELDNAME: 'BMENG', POSITION: '0004', LENG: '000500' },
+      ],
+    },
+  });
+  const BAD_WHERE = 'the WHERE condition is not valid';
+  const read = async (
+    text: string,
+    args: object,
+    second: () => Promise<any>,
+  ) => {
+    dispatch.mockReset();
+    dispatch.mockImplementationOnce(fail(text)).mockImplementationOnce(second);
+    const r = await handleGetRemoteTableContents(ctx, {
+      table_name: 'ZT',
+      destination: 'PRDCLNT100',
+      ...args,
+    });
+    expect(r.isError).toBe(true);
+    return textOf(r);
+  };
+
+  it('names the missing field and the fields there are, in table order', async () => {
+    const t = await read(
+      BAD_WHERE,
+      { where: "WERKS = '1000' AND vbeln = 'WERKS2'" },
+      ok,
+    );
+    expect(t).toMatch(
+      /Not in ZT on PRDCLNT100: WERKS\. Available there: VBELN, PIKMG, BMENG/,
+    );
+    expect(dispatch.mock.calls[1][2]).toMatchObject({
+      destination: 'PRDCLNT100',
+      table_name: 'DD03L',
+    });
+  });
+
+  it('names a missing entry of fields', async () => {
+    const t = await read(
+      'a requested field is not on ZT',
+      { fields: ['VBELN', 'LGORT'] },
+      ok,
+    );
+    expect(t).toMatch(/Not in ZT on PRDCLNT100: LGORT\./);
+  });
+
+  it('tells how to compare two fields', async () => {
+    const t = await read(BAD_WHERE, { where: 'BMENG > PIKMG' }, ok);
+    expect(t).toMatch(/BMENG > ZT~PIKMG/);
+  });
+
+  it('shows the lengths when a row is too long', async () => {
+    const t = await read(
+      'a row is longer than 512 characters - choose fewer fields',
+      {},
+      ok,
+    );
+    expect(t).toMatch(/3 fields asked for have about 525 characters/);
+    expect(t).toMatch(/VBELN 10, PIKMG 15, BMENG 500/);
+  });
+
+  it('keeps the message when DD03L cannot be read, and reads nothing more for other errors', async () => {
+    const t = await read(BAD_WHERE, { where: "X = '1'" }, fail('no authority'));
+    expect(t).toMatch(
+      /WHERE condition is not valid\. The fields of ZT could not be read/,
+    );
+    await read('table ZT is not available on PRDCLNT100', {}, ok);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('names a missing field behind "no database table" (newer RFC_READ_TABLE)', async () => {
+    const text = 'ZT has no database table on PRDCLNT100';
+    expect(await read(text, { fields: ['VBELN', 'LGORT'] }, ok)).toMatch(
+      /Not in ZT on PRDCLNT100: LGORT\./,
+    );
+    expect(await read(text, { fields: ['VBELN'] }, ok)).toMatch(
+      /Every field asked for is in DD03L/,
+    );
+  });
+
+  it('names paging as a possible reason of a refused page', async () => {
+    const where = "VBELN = '1'";
+    expect(
+      await read(BAD_WHERE, { where, max_rows: 10, skip_rows: 15 }, ok),
+    ).toMatch(/multiple of max_rows/);
+    expect(await read(BAD_WHERE, { where }, ok)).not.toMatch(/skip_rows/);
+  });
+
+  it('finds the fields of a condition', () => {
+    expect(
+      conditionFields(
+        "vbeln IN ('A','B') AND ( /ABC/F1 GE 5 OR T~MATNR LIKE 'X AND Y%' ) AND NOT BMENG IS NULL",
+      ),
+    ).toEqual(['VBELN', '/ABC/F1', 'MATNR', 'BMENG']);
   });
 });
 

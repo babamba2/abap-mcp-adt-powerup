@@ -45,6 +45,7 @@ const legacyTableRead_1 = require("../../../lib/legacyTableRead");
 const maskedRead_1 = require("../../../lib/policy/maskedRead");
 const maskSecret_1 = require("../../../lib/policy/maskSecret");
 const personalMask_1 = require("../../../lib/policy/personalMask");
+const hrData_1 = require("../../../lib/policy/hrData");
 const tableBlocklist_1 = require("../../../lib/policy/tableBlocklist");
 const viewBases_1 = require("../../../lib/policy/viewBases");
 const sourceOutput_1 = require("../../../lib/sourceOutput");
@@ -241,7 +242,8 @@ async function policyRows(connection, sql, logger) {
  *   skip the blocklist (an aggregate): judged with the base tables, never without
  */
 async function checkViewBases(connection, tables, acknowledged, logger, exempt) {
-    if (!tables.length || (0, tableBlocklist_1.activeProfile)() === 'off')
+    // blocklist off: only HR tables are left to look for, unless the profile opens them too
+    if (!tables.length || ((0, tableBlocklist_1.activeProfile)() === 'off' && (0, hrData_1.hrDataAllowed)()))
         return;
     let bases;
     try {

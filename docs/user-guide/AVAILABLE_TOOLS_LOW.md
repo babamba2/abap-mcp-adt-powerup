@@ -1686,6 +1686,7 @@ Generated from code in `src/handlers/**` (not from docs).
 - `session_id` (string, optional) - Session ID from GetSession.
 - `session_state` (object, optional) - Session state from GetSession.
 - `skip_check` (boolean, optional) - Skip post-write syntax check. Default: false. When false, runs a program-tree syntax check on the parent program after DYNPRO_INSERT and surfaces any flow-logic errors with line numbers.
+- `transport_request` (string, optional) - Transport request for the screen (LIMU DYNP). Passed to the dispatcher; it is used only by a ZMCP_ADT_DISPATCH that records screens on a transport.
 
 ---
 
@@ -1701,6 +1702,7 @@ Generated from code in `src/handlers/**` (not from docs).
 - `screen_number` (string, required) - Screen number (e.g., 0100).
 - `session_id` (string, optional) - Session ID from GetSession.
 - `session_state` (object, optional) - Session state from GetSession.
+- `transport_request` (string, optional) - Transport request for the screen (LIMU DYNP). Passed to the dispatcher; it is used only by a ZMCP_ADT_DISPATCH that records screens on a transport.
 
 ---
 
@@ -1746,6 +1748,7 @@ Generated from code in `src/handlers/**` (not from docs).
 - `session_id` (string, optional) - Session ID from GetSession.
 - `session_state` (object, optional) - Session state from GetSession.
 - `skip_check` (boolean, optional) - Skip post-write syntax check. Default: false. When false, runs a program-tree syntax check on the parent program after DYNPRO_INSERT and surfaces any flow-logic errors with line numbers.
+- `transport_request` (string, optional) - Transport request for the screen (LIMU DYNP). Passed to the dispatcher; it is used only by a ZMCP_ADT_DISPATCH that records screens on a transport.
 
 ---
 
@@ -2167,4 +2170,4 @@ Generated from code in `src/handlers/**` (not from docs).
 
 ---
 
-*Last updated: 2026-11-24*
+*Last updated: 2026-12-22*

@@ -4,9 +4,9 @@ Generated from code in `src/handlers/**` (not from docs).
 
 ## Summary
 
-- Total tools: 345
-- Read-only tools: 73
-- High-level tools: 138
+- Total tools: 354
+- Read-only tools: 79
+- High-level tools: 141
 - Low-level tools: 134
 
 - Compact tools: 22 (included in High-level group)
@@ -49,6 +49,8 @@ Generated from code in `src/handlers/**` (not from docs).
     - [GetIncludesList](#getincludeslist-read-only-include)
   - [Interface](#read-only-interface)
     - [ReadInterface](#readinterface-read-only-interface)
+  - [Message Class](#read-only-message-class)
+    - [ReadMessageClass](#readmessageclass-read-only-message-class)
   - [Metadata Extension](#read-only-metadata-extension)
     - [ReadMetadataExtension](#readmetadataextension-read-only-metadata-extension)
   - [Package](#read-only-package)
@@ -78,11 +80,15 @@ Generated from code in `src/handlers/**` (not from docs).
     - [GetAdobeFormContent](#getadobeformcontent-read-only-system)
     - [GetAdtTypes](#getadttypes-read-only-system)
     - [GetAreaMenu](#getareamenu-read-only-system)
+    - [GetIconImages](#geticonimages-read-only-system)
     - [GetInactiveObjects](#getinactiveobjects-read-only-system)
     - [GetJobUsage](#getjobusage-read-only-system)
     - [GetObjectInfo](#getobjectinfo-read-only-system)
     - [GetObjectNodeFromCache](#getobjectnodefromcache-read-only-system)
     - [GetObjectStructure](#getobjectstructure-read-only-system)
+    - [GetObjectVersions](#getobjectversions-read-only-system)
+    - [GetObjectVersionSource](#getobjectversionsource-read-only-system)
+    - [GetRemoteJobLog](#getremotejoblog-read-only-system)
     - [GetSession](#getsession-read-only-system)
     - [GetSmartFormContent](#getsmartformcontent-read-only-system)
     - [GetSmartFormLayout](#getsmartformlayout-read-only-system)
@@ -97,6 +103,7 @@ Generated from code in `src/handlers/**` (not from docs).
     - [RenderAdobeForm](#renderadobeform-read-only-system)
     - [RenderAdobeXdp](#renderadobexdp-read-only-system)
     - [RenderSmartForm](#rendersmartform-read-only-system)
+    - [RunClass](#runclass-read-only-system)
     - [RuntimeAnalyzeDump](#runtimeanalyzedump-read-only-system)
     - [RuntimeAnalyzeProfilerTrace](#runtimeanalyzeprofilertrace-read-only-system)
     - [RuntimeCreateProfilerTraceParameters](#runtimecreateprofilertraceparameters-read-only-system)
@@ -213,6 +220,8 @@ Generated from code in `src/handlers/**` (not from docs).
     - [DeleteInterface](#deleteinterface-high-level-interface)
     - [GetInterface](#getinterface-high-level-interface)
     - [UpdateInterface](#updateinterface-high-level-interface)
+  - [Message Class](#high-level-message-class)
+    - [UpdateMessageClass](#updatemessageclass-high-level-message-class)
   - [Metadata Extension](#high-level-metadata-extension)
     - [DeleteMetadataExtension](#deletemetadataextension-high-level-metadata-extension)
     - [GetMetadataExtension](#getmetadataextension-high-level-metadata-extension)
@@ -221,6 +230,7 @@ Generated from code in `src/handlers/**` (not from docs).
     - [GetPackage](#getpackage-high-level-package)
   - [Program](#high-level-program)
     - [CreateProgram](#createprogram-high-level-program)
+    - [CreateProgramVariant](#createprogramvariant-high-level-program)
     - [DeleteProgram](#deleteprogram-high-level-program)
     - [GetProgram](#getprogram-high-level-program)
     - [UpdateProgram](#updateprogram-high-level-program)
@@ -268,6 +278,7 @@ Generated from code in `src/handlers/**` (not from docs).
     - [WriteTextElementsBulk](#writetextelementsbulk-high-level-text-element)
   - [Transport](#high-level-transport)
     - [CreateTransport](#createtransport-high-level-transport)
+    - [UpdateTransport](#updatetransport-high-level-transport)
   - [Unit Test](#high-level-unit-test)
     - [CreateCdsUnitTest](#createcdsunittest-high-level-unit-test)
     - [CreateUnitTest](#createunittest-high-level-unit-test)
@@ -672,6 +683,20 @@ Generated from code in `src/handlers/**` (not from docs).
 
 ---
 
+<a id="read-only-message-class"></a>
+### Read-Only / Message Class
+
+<a id="readmessageclass-read-only-message-class"></a>
+#### ReadMessageClass (Read-Only / Message Class)
+**Description:** [read-only] Read a message class (SE91): package, master language and every message (number, text, self-explanatory flag, long text present). Use before UpdateMessageClass.
+
+**Source:** `src/handlers/message_class/readonly/handleReadMessageClass.ts`
+
+**Parameters:**
+- `message_class_name` (string, required) - Message class name, e.g. ZMM_MSG
+
+---
+
 <a id="read-only-metadata-extension"></a>
 ### Read-Only / Metadata Extension
 
@@ -948,6 +973,17 @@ Generated from code in `src/handlers/**` (not from docs).
 
 ---
 
+<a id="geticonimages-read-only-system"></a>
+#### GetIconImages (Read-Only / System)
+**Description:** [read-only] Fetch SAP classic icon images (GIF, base64) from the system's MIME repository, e.g. s_b_okay or @B_OKAY@. Max ${MAX_ICON_NAMES} names per call, 64 KB per image. Returns { success, images:[{name,mime,base64}], missing, errors }.
+
+**Source:** `src/handlers/system/readonly/handleGetIconImages.ts`
+
+**Parameters:**
+- `names` (array, required) - Icon file names (s_b_okay) or INTERNAL codes (@B_OKAY@). Letters, digits and underscore only.
+
+---
+
 <a id="getinactiveobjects-read-only-system"></a>
 #### GetInactiveObjects (Read-Only / System)
 **Description:** [read-only] Get a list of inactive ABAP objects — modified but not yet activated, pending activation. Shows classes, tables, CDS views, and other objects awaiting activation.
@@ -961,7 +997,7 @@ Generated from code in `src/handlers/**` (not from docs).
 
 <a id="getjobusage-read-only-system"></a>
 #### GetJobUsage (Read-Only / System)
-**Description:** [read-only] Check whether programs are used as background job steps (SM37 jobs, TBTCO/TBTCP): true when the program is a step of a job that is scheduled now (released/ready/active, incl. periodic) or that finished/was cancelled in the last N months. SE38/SA38 dialog runs do not count. `oldest` = start date of the oldest finished job still kept; job reorganization deletes older ones, so when `complete` is false a false means "no job since <oldest>". No user names are returned. ECC-only (ZMCP_WL_JOB_USAGE bridge FM).
+**Description:** [read-only] Check whether programs are used as background job steps (SM37 jobs, TBTCO/TBTCP): true when the program is a step of a job that is scheduled now (released/ready/active, incl. periodic) or that finished/was cancelled in the last N months. SE38/SA38 dialog runs do not count. `oldest` = start date of the oldest finished job still kept; job reorganization deletes older ones, so when `complete` is false a false means "no job since <oldest>". No user names are returned. Reads ZMCP_WL_JOB_USAGE: ECC through the OData / NCo bridge, S/4HANA through the ZMCP_ADT_DISPATCH FM_PROXY action.
 
 **Source:** `src/handlers/system/readonly/handleGetJobUsage.ts`
 
@@ -1007,6 +1043,48 @@ Generated from code in `src/handlers/**` (not from docs).
 **Parameters:**
 - `objectname` (string, required) - ADT object name (e.g. /CBY/ACQ_DDL)
 - `objecttype` (string, required) - ADT object type (e.g. DDLS/DF)
+
+---
+
+<a id="getobjectversions-read-only-system"></a>
+#### GetObjectVersions (Read-Only / System)
+**Description:** [read-only] List the source versions of an ABAP object (SE38 / SE80 "Versions"): version number, date, author, transport request, and the content_uri that GetObjectVersionSource reads. Programs, includes, classes (one part at a time), interfaces, function modules, and CDS / RAP sources (DDLS, DDLX, BDEF, DCLS, SRVD). Uses the ADT revision feed; on a system without it, falls back to the version directory VRSD (list only, no content_uri).
+
+**Source:** `src/handlers/system/readonly/handleGetObjectVersions.ts`
+
+**Parameters:**
+- `class_include` (string, optional) - Class part for CLAS/OC (default main).
+- `function_group` (string, optional) - Function group — required for a function module (FUGR/FF).
+- `max_versions` (number, optional) - Newest N versions (default 50).
+- `object_name` (string, required) - Object name, e.g. ZSDR0001
+- `object_type` (string, required) - One of ${VERSIONED_TYPES.join(', ')} (PROG, INCLUDE, CLAS, INTF, FUNC also accepted).
+
+---
+
+<a id="getobjectversionsource-read-only-system"></a>
+#### GetObjectVersionSource (Read-Only / System)
+**Description:** [read-only] Read the source of one earlier version of an ABAP object. Pass the content_uri from GetObjectVersions, or the object plus its version number (the version list is read first). Compare it with the current source (GetProgram / GetClass …) to see what a transport changed.
+
+**Source:** `src/handlers/system/readonly/handleGetObjectVersionSource.ts`
+
+**Parameters:**
+- `class_include` (string, optional) - Class part (default main).
+- `content_uri` (string, optional) - content_uri of a version from GetObjectVersions (wins over the object fields).
+- `function_group` (string, optional) - Function group of a function module.
+- `object_name` (string, optional) - Object name (with version).
+- `object_type` (string, optional) - PROG/P, PROG/I, CLAS/OC, INTF/OI or FUGR/FF (with version).
+- `version` (string, optional) - Version number as listed, e.g. 00003 or 3.
+
+---
+
+<a id="getremotejoblog-read-only-system"></a>
+#### GetRemoteJobLog (Read-Only / System)
+**Description:** [read-only; needs the REMOTE_JOBLOG action in ZMCP_ADT_DISPATCH] Read the job log (SM37) of ONE background job in 
+
+**Source:** `src/handlers/system/readonly/handleGetRemoteJobLog.ts`
+
+**Parameters:**
+- None
 
 ---
 
@@ -1081,7 +1159,7 @@ Generated from code in `src/handlers/**` (not from docs).
 
 <a id="gettcodeusage-read-only-system"></a>
 #### GetTcodeUsage (Read-Only / System)
-**Description:** [read-only] Check whether transactions were used in the last N months, from the ST03N workload monthly aggregates. Returns one boolean per transaction plus `coverage` = months that actually hold workload data; when coverage < months, false means "not used in the last <coverage> months". No user names are returned. ECC-only (ZMCP_WL_TCODE_USAGE bridge FM).
+**Description:** [read-only] Check whether transactions were used in the last N months, from the ST03N workload monthly aggregates. Returns one boolean per transaction plus `coverage` = months that actually hold workload data; when coverage < months, false means "not used in the last <coverage> months". No user names are returned. Reads ZMCP_WL_TCODE_USAGE: ECC through the OData / NCo bridge, S/4HANA through the ZMCP_ADT_DISPATCH FM_PROXY action.
 
 **Source:** `src/handlers/system/readonly/handleGetTcodeUsage.ts`
 
@@ -1205,6 +1283,17 @@ Generated from code in `src/handlers/**` (not from docs).
 - `language` (string, optional) - Output language: 1-char SAP key or 2-letter ISO code. Default: logon language.
 - `values` (object, optional) - Interface parameter → value, in internal format: structures as objects with the ABAP component names, TABLES parameters / table types as arrays, dates "2026-10-16", times "14:00:00", amounts and quantities as numbers. Parameters left out are passed initial.
 - `values_file` (string, optional) - Path of a JSON file with the same object as `values` (for large interfaces): a .json file inside the MCP output directory or the profile work folder, at most 1 MB. Ignored when `values` is given.
+
+---
+
+<a id="runclass-read-only-system"></a>
+#### RunClass (Read-Only / System)
+**Description:** [runtime] Run an ABAP class that implements IF_OO_ADT_CLASSRUN (ADT "Run as console application") and return what its main method wrote with out->write( ). Executes code: development systems only (blocked on QA / PRD by the tier guard).
+
+**Source:** `src/handlers/system/readonly/handleRunClass.ts`
+
+**Parameters:**
+- `class_name` (string, required) - Class implementing IF_OO_ADT_CLASSRUN.
 
 ---
 
@@ -1874,6 +1963,7 @@ Generated from code in `src/handlers/**` (not from docs).
 - `objects` (array, required) - Objects to activate in one batch. Supply either explicit uri, or name+type (and parent_name for FUGR/FF, FUGR/I).
 - `preaudit` (boolean, optional) - Request pre-audit before activation. Default true.
 - `run_timeout_ms` (number, optional) - Max time to wait for the activation run to finish (runs endpoint only). Default 120000.
+- `transport_request` (string, optional) - SAP_SOURCE_BACKEND=odata only, CDS / RAP objects outside $ packages: the request that holds them.
 
 ---
 
@@ -2344,7 +2434,7 @@ Workflow:
 6. Returns updated data element details
 
 Supported type_kind values:
-- domain: Based on ABAP domain (requires type_name = domain name)
+- domain: Based on ABAP domain (requires type_name = domain name; without ADT, leave type_name out to keep the current type)
 - predefinedAbapType: Direct ABAP type (requires data_type, length, decimals)
 - refToPredefinedAbapType: Reference to ABAP type (requires data_type, length, decimals)
 - refToDictionaryType: Reference to another data element (requires type_name = data element name)
@@ -2792,6 +2882,23 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 
 ---
 
+<a id="high-level-message-class"></a>
+### High-Level / Message Class
+
+<a id="updatemessageclass-high-level-message-class"></a>
+#### UpdateMessageClass (High-Level / Message Class)
+**Description:** [writes] Add, change or delete messages of an existing message class (SE91). Pass only the messages to add or change and the numbers to delete: others stay as they are. Texts are written in the master language, at most 73 characters, & / &1-&4 placeholders allowed. Adds / changes go through ADT; deletes (and adds / changes when ADT fails) go through ZMCP_ADT_UTILS (FM ZMCP_MSAG_UPDATE), which records each message on the transport request. A message with a long text is not deleted (SE91). Reads the class back to confirm; no activation needed. Read the class first with ReadMessageClass and check where a message is used before deleting it.
+
+**Source:** `src/handlers/message_class/high/handleUpdateMessageClass.ts`
+
+**Parameters:**
+- `delete_numbers` (array, optional) - Message numbers to delete (ZMCP_ADT_UTILS route; all languages of the message are removed).
+- `message_class_name` (string, required) - Message class name, e.g. ZMM_MSG
+- `messages` (array, optional (default: as before)) - Messages to add or change.
+- `transport_request` (string, optional) - Transport request number. Required for transportable packages.
+
+---
+
 <a id="high-level-metadata-extension"></a>
 ### High-Level / Metadata Extension
 
@@ -2861,6 +2968,21 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `program_name` (string, required) - Program name (e.g., Z_TEST_PROGRAM_001). Must follow SAP naming conventions (start with Z or Y).
 - `program_type` (string, optional) - Program type: 'executable' (Report), 'include', 'module_pool', 'function_group', 'class_pool', 'interface_pool'. Default: 'executable'
 - `transport_request` (string, optional) - Transport request. Required for transportable packages.
+
+---
+
+<a id="createprogramvariant-high-level-program"></a>
+#### CreateProgramVariant (High-Level / Program)
+**Description:** [writes; needs the VARIANT_CREATE action in ZMCP_ADT_DISPATCH] Save a selection screen variant (SE38 / SA38) of a 
+
+**Source:** `src/handlers/program/high/handleCreateProgramVariant.ts`
+
+**Parameters:**
+- `description` (string, optional) - Short text (max 30 characters)
+- `overwrite` (boolean, optional) - Replace an existing variant of the same SAP user (default false). Only when the user asked for it.
+- `program_name` (string, required) - Executable program, e.g. ZSD_ORDER_LIST
+- `values` (array, required) - Selection screen values. A parameter has one entry with low; a select-option has one entry per range line.
+- `variant_name` (string, required) - Variant name, at most 14 characters: A-Z, 0-9, _ and -
 
 ---
 
@@ -3188,13 +3310,13 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 
 <a id="updatestructure-high-level-structure"></a>
 #### UpdateStructure (High-Level / Structure)
-**Description:** Update DDL source code of an existing ABAP structure. Locks the structure, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing structures without re-creating metadata.
+**Description:** Update DDL source code of an existing ABAP structure (on ECC: use add_fields / change_fields / remove_fields instead). Locks the structure, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing structures without re-creating metadata.
 
 **Source:** `src/handlers/structure/high/handleUpdateStructure.ts`
 
 **Parameters:**
 - `activate` (boolean, optional) - Activate structure after source update. Default: true.
-- `ddl_code` (string, required) - Complete DDL source code for structure. Example: '@EndUserText.label : \'My Structure\' @AbapCatalog.tableCategory : #TRANSPARENT define structure zz_s_test_001 { client : abap.clnt not null; id : abap.char(10); name : abap.char(255); }'
+- `ddl_code` (string, optional) - Complete DDL source code for structure. Example: '@EndUserText.label : \'My Structure\' @AbapCatalog.tableCategory : #TRANSPARENT define structure zz_s_test_001 { client : abap.clnt not null; id : abap.char(10); name : abap.char(255); }'
 - `structure_name` (string, required) - Structure name (e.g., ZZ_S_TEST_001). Structure must already exist.
 - `transport_request` (string, optional) - Transport request. Optional if the object is local or already in one.
 
@@ -3268,13 +3390,13 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 
 <a id="updatetable-high-level-table"></a>
 #### UpdateTable (High-Level / Table)
-**Description:** Update DDL source code of an existing ABAP table. Locks the table, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing tables without re-creating metadata.
+**Description:** Update DDL source code of an existing ABAP table (on ECC: use add_fields / change_fields / remove_fields instead). Locks the table, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing tables without re-creating metadata.
 
 **Source:** `src/handlers/table/high/handleUpdateTable.ts`
 
 **Parameters:**
 - `activate` (boolean, optional) - Activate table after source update. Default: true.
-- `ddl_code` (string, required) - Complete DDL source code for a TRANSPARENT TABLE. IMPORTANT — use the MANDT data element for the client key ('key mandt : mandt not null'), NOT 'abap.clnt' (that's CDS-view syntax). Standard SAP tables (MARA, T001, VBAK, …) all use MANDT. The annotation block CreateTable seeded must be preserved verbatim: #NOT_EXTENSIBLE enhancement category, #TRANSPARENT tableCategory, #A deliveryClass, #RESTRICTED dataMaintenance. Example: '@EndUserText.label : \'My Table\' @AbapCatalog.enhancement.category : #NOT_EXTENSIBLE @AbapCatalog.tableCategory : #TRANSPARENT @AbapCatalog.deliveryClass : #A @AbapCatalog.dataMaintenance : #RESTRICTED define table ztst_table { key mandt : mandt not null; key id : abap.char(10); name : abap.char(255); }'
+- `ddl_code` (string, optional) - Complete DDL source code for a TRANSPARENT TABLE. IMPORTANT — use the MANDT data element for the client key ('key mandt : mandt not null'), NOT 'abap.clnt' (that's CDS-view syntax). Standard SAP tables (MARA, T001, VBAK, …) all use MANDT. The annotation block CreateTable seeded must be preserved verbatim: #NOT_EXTENSIBLE enhancement category, #TRANSPARENT tableCategory, #A deliveryClass, #RESTRICTED dataMaintenance. Example: '@EndUserText.label : \'My Table\' @AbapCatalog.enhancement.category : #NOT_EXTENSIBLE @AbapCatalog.tableCategory : #TRANSPARENT @AbapCatalog.deliveryClass : #A @AbapCatalog.dataMaintenance : #RESTRICTED define table ztst_table { key mandt : mandt not null; key id : abap.char(10); name : abap.char(255); }'
 - `table_name` (string, required) - Table name (e.g., ZZ_TEST_TABLE_001). Table must already exist.
 - `transport_request` (string, optional) - Transport request. Optional if the object is local or already in one.
 
@@ -3332,7 +3454,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `program_name` (string, required) - Parent program name (e.g., Z_MY_PROGRAM).
 - `text` (string, required) - Text content (max ${MAX_ENTRY_LEN} characters).
 - `text_type` (string, required) - "I"=text symbol (TEXT-xxx), "S"=selection text, "R"=program title, "H"=list heading.
-- `transport_request` (string, optional) - Transport request number.
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -3348,7 +3470,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `language` (string, optional) - Language key. Defaults to SAP logon language.
 - `program_name` (string, required) - Parent program name.
 - `text_type` (string, required) - "I"|"S"|"R"|"H", or "*" to wipe every row in the language.
-- `transport_request` (string, optional) - Transport request number.
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -3391,7 +3513,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `program_name` (string, required) - Parent program name.
 - `text` (string, required) - New text content (max ${MAX_ENTRY_LEN} characters).
 - `text_type` (string, required) - "I"|"S"|"R"|"H" — see GetTextElement.
-- `transport_request` (string, optional) - Transport request number.
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -3407,7 +3529,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `program_name` (string, required) - Parent program name.
 - `replace_existing` (boolean, optional) - If true (default), the TPOOL is replaced with the provided entries only. If false, existing rows are preserved and provided rows merge by (type, key).
 - `text_elements` (array, required) - Array of entries. Each: { type: "R"|"I"|"S"|"H", key?: string, text: string }. R ignores key (single-row program title — key defaults to program name). I requires a 3-char key. S requires a parameter / select-option name (max 8 chars). H requires one of "listHeader" or "columnHeader_N".
-- `transport_request` (string, optional) - Transport request number (informational).
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -3425,6 +3547,21 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `owner` (string, optional) - Transport owner (optional, defaults to current user)
 - `target_system` (string, optional) - Target system for transport (optional, e.g., 'PRD', 'QAS'). If not provided or empty, uses 'LOCAL'
 - `transport_type` (string, optional (default: workbench)) - Transport type: 'workbench' (cross-client) or 'customizing' (client-specific)
+
+---
+
+<a id="updatetransport-high-level-transport"></a>
+#### UpdateTransport (High-Level / Transport)
+**Description:** Change one of your own modifiable transport requests on a system whose ADT cannot (BASIS < 7.50): 
+
+**Source:** `src/handlers/transport/high/handleUpdateTransport.ts`
+
+**Parameters:**
+- `add_objects` (array, optional) - Customer objects (Z / Y) to record on the request, at most 50. pgmid defaults to R3TR.
+- `description` (string, optional) - New description (at most 60 characters)
+- `owner` (string, optional) - New owner (SAP user). Applied last: afterwards the request is no longer yours.
+- `target_system` (string, optional) - New target (SID, SID.nnn or /GROUP/). 'LOCAL' or '-' clears it. Left out: unchanged.
+- `transport_request` (string, required) - Request number (not a task), e.g. DEVK900123
 
 ---
 
@@ -5176,6 +5313,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `session_id` (string, optional) - Session ID from GetSession.
 - `session_state` (object, optional) - Session state from GetSession.
 - `skip_check` (boolean, optional) - Skip post-write syntax check. Default: false. When false, runs a program-tree syntax check on the parent program after DYNPRO_INSERT and surfaces any flow-logic errors with line numbers.
+- `transport_request` (string, optional) - Transport request for the screen (LIMU DYNP). Passed to the dispatcher; it is used only by a ZMCP_ADT_DISPATCH that records screens on a transport.
 
 ---
 
@@ -5191,6 +5329,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `screen_number` (string, required) - Screen number (e.g., 0100).
 - `session_id` (string, optional) - Session ID from GetSession.
 - `session_state` (object, optional) - Session state from GetSession.
+- `transport_request` (string, optional) - Transport request for the screen (LIMU DYNP). Passed to the dispatcher; it is used only by a ZMCP_ADT_DISPATCH that records screens on a transport.
 
 ---
 
@@ -5236,6 +5375,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `session_id` (string, optional) - Session ID from GetSession.
 - `session_state` (object, optional) - Session state from GetSession.
 - `skip_check` (boolean, optional) - Skip post-write syntax check. Default: false. When false, runs a program-tree syntax check on the parent program after DYNPRO_INSERT and surfaces any flow-logic errors with line numbers.
+- `transport_request` (string, optional) - Transport request for the screen (LIMU DYNP). Passed to the dispatcher; it is used only by a ZMCP_ADT_DISPATCH that records screens on a transport.
 
 ---
 
@@ -5657,4 +5797,4 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 
 ---
 
-*Last updated: 2026-11-24*
+*Last updated: 2026-12-22*

@@ -5,8 +5,8 @@ Generated from code in `src/handlers/**` (not from docs).
 Tools available on legacy SAP systems (BASIS < 7.50) connected via RFC.
 Legacy systems support a subset of tools — primarily Class, Interface, View, Program, Function Group/Module, Package (read/update/delete), Include, Unit Test, and common utilities.
 
-- Total tools: 174
-- Read-Only: 29
+- Total tools: 177
+- Read-Only: 32
 - High-Level: 73
 - Low-Level: 72
 
@@ -40,8 +40,11 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
     - [ReadScreen](#readscreen-read-only-screen)
   - [System](#read-only-system)
     - [GetAdobeFormContent](#getadobeformcontent-read-only-system)
+    - [GetIconImages](#geticonimages-read-only-system)
     - [GetInactiveObjects](#getinactiveobjects-read-only-system)
     - [GetJobUsage](#getjobusage-read-only-system)
+    - [GetObjectVersions](#getobjectversions-read-only-system)
+    - [GetObjectVersionSource](#getobjectversionsource-read-only-system)
     - [GetSmartFormContent](#getsmartformcontent-read-only-system)
     - [GetSmartFormLayout](#getsmartformlayout-read-only-system)
     - [GetStandardText](#getstandardtext-read-only-system)
@@ -492,6 +495,19 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 
 ---
 
+<a id="geticonimages-read-only-system"></a>
+#### GetIconImages (Read-Only / System)
+**Description:** [read-only] Fetch SAP classic icon images (GIF, base64) from the system's MIME repository, e.g. s_b_okay or @B_OKAY@. Max ${MAX_ICON_NAMES} names per call, 64 KB per image. Returns { success, images:[{name,mime,base64}], missing, errors }.
+
+**Source:** `src/handlers/system/readonly/handleGetIconImages.ts`
+
+**Available in:** `onprem`, `legacy`
+
+**Parameters:**
+- `names` (array, required) - Icon file names (s_b_okay) or INTERNAL codes (@B_OKAY@). Letters, digits and underscore only.
+
+---
+
 <a id="getinactiveobjects-read-only-system"></a>
 #### GetInactiveObjects (Read-Only / System)
 **Description:** [read-only] Get a list of inactive ABAP objects — modified but not yet activated, pending activation. Shows classes, tables, CDS views, and other objects awaiting activation.
@@ -507,7 +523,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 
 <a id="getjobusage-read-only-system"></a>
 #### GetJobUsage (Read-Only / System)
-**Description:** [read-only] Check whether programs are used as background job steps (SM37 jobs, TBTCO/TBTCP): true when the program is a step of a job that is scheduled now (released/ready/active, incl. periodic) or that finished/was cancelled in the last N months. SE38/SA38 dialog runs do not count. `oldest` = start date of the oldest finished job still kept; job reorganization deletes older ones, so when `complete` is false a false means "no job since <oldest>". No user names are returned. ECC-only (ZMCP_WL_JOB_USAGE bridge FM).
+**Description:** [read-only] Check whether programs are used as background job steps (SM37 jobs, TBTCO/TBTCP): true when the program is a step of a job that is scheduled now (released/ready/active, incl. periodic) or that finished/was cancelled in the last N months. SE38/SA38 dialog runs do not count. `oldest` = start date of the oldest finished job still kept; job reorganization deletes older ones, so when `complete` is false a false means "no job since <oldest>". No user names are returned. Reads ZMCP_WL_JOB_USAGE: ECC through the OData / NCo bridge, S/4HANA through the ZMCP_ADT_DISPATCH FM_PROXY action.
 
 **Source:** `src/handlers/system/readonly/handleGetJobUsage.ts`
 
@@ -516,6 +532,41 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 **Parameters:**
 - `months` (number, optional (default: 12)) - Months back including the current one (1-36). Default: 12.
 - `programs` (array, required) - ABAP program names to check (e.g. ["ZMY_REPORT"]).
+
+---
+
+<a id="getobjectversions-read-only-system"></a>
+#### GetObjectVersions (Read-Only / System)
+**Description:** [read-only] List the source versions of an ABAP object (SE38 / SE80 "Versions"): version number, date, author, transport request, and the content_uri that GetObjectVersionSource reads. Programs, includes, classes (one part at a time), interfaces, function modules, and CDS / RAP sources (DDLS, DDLX, BDEF, DCLS, SRVD). Uses the ADT revision feed; on a system without it, falls back to the version directory VRSD (list only, no content_uri).
+
+**Source:** `src/handlers/system/readonly/handleGetObjectVersions.ts`
+
+**Available in:** `onprem`, `legacy`
+
+**Parameters:**
+- `class_include` (string, optional) - Class part for CLAS/OC (default main).
+- `function_group` (string, optional) - Function group — required for a function module (FUGR/FF).
+- `max_versions` (number, optional) - Newest N versions (default 50).
+- `object_name` (string, required) - Object name, e.g. ZSDR0001
+- `object_type` (string, required) - One of ${VERSIONED_TYPES.join(', ')} (PROG, INCLUDE, CLAS, INTF, FUNC also accepted).
+
+---
+
+<a id="getobjectversionsource-read-only-system"></a>
+#### GetObjectVersionSource (Read-Only / System)
+**Description:** [read-only] Read the source of one earlier version of an ABAP object. Pass the content_uri from GetObjectVersions, or the object plus its version number (the version list is read first). Compare it with the current source (GetProgram / GetClass …) to see what a transport changed.
+
+**Source:** `src/handlers/system/readonly/handleGetObjectVersionSource.ts`
+
+**Available in:** `onprem`, `legacy`
+
+**Parameters:**
+- `class_include` (string, optional) - Class part (default main).
+- `content_uri` (string, optional) - content_uri of a version from GetObjectVersions (wins over the object fields).
+- `function_group` (string, optional) - Function group of a function module.
+- `object_name` (string, optional) - Object name (with version).
+- `object_type` (string, optional) - PROG/P, PROG/I, CLAS/OC, INTF/OI or FUGR/FF (with version).
+- `version` (string, optional) - Version number as listed, e.g. 00003 or 3.
 
 ---
 
@@ -570,7 +621,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 
 <a id="gettcodeusage-read-only-system"></a>
 #### GetTcodeUsage (Read-Only / System)
-**Description:** [read-only] Check whether transactions were used in the last N months, from the ST03N workload monthly aggregates. Returns one boolean per transaction plus `coverage` = months that actually hold workload data; when coverage < months, false means "not used in the last <coverage> months". No user names are returned. ECC-only (ZMCP_WL_TCODE_USAGE bridge FM).
+**Description:** [read-only] Check whether transactions were used in the last N months, from the ST03N workload monthly aggregates. Returns one boolean per transaction plus `coverage` = months that actually hold workload data; when coverage < months, false means "not used in the last <coverage> months". No user names are returned. Reads ZMCP_WL_TCODE_USAGE: ECC through the OData / NCo bridge, S/4HANA through the ZMCP_ADT_DISPATCH FM_PROXY action.
 
 **Source:** `src/handlers/system/readonly/handleGetTcodeUsage.ts`
 
@@ -1006,6 +1057,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 - `objects` (array, required) - Objects to activate in one batch. Supply either explicit uri, or name+type (and parent_name for FUGR/FF, FUGR/I).
 - `preaudit` (boolean, optional) - Request pre-audit before activation. Default true.
 - `run_timeout_ms` (number, optional) - Max time to wait for the activation run to finish (runs endpoint only). Default 120000.
+- `transport_request` (string, optional) - SAP_SOURCE_BACKEND=odata only, CDS / RAP objects outside $ packages: the request that holds them.
 
 ---
 
@@ -1553,7 +1605,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 - `program_name` (string, required) - Parent program name (e.g., Z_MY_PROGRAM).
 - `text` (string, required) - Text content (max ${MAX_ENTRY_LEN} characters).
 - `text_type` (string, required) - "I"=text symbol (TEXT-xxx), "S"=selection text, "R"=program title, "H"=list heading.
-- `transport_request` (string, optional) - Transport request number.
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -1571,7 +1623,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 - `language` (string, optional) - Language key. Defaults to SAP logon language.
 - `program_name` (string, required) - Parent program name.
 - `text_type` (string, required) - "I"|"S"|"R"|"H", or "*" to wipe every row in the language.
-- `transport_request` (string, optional) - Transport request number.
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -1620,7 +1672,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 - `program_name` (string, required) - Parent program name.
 - `text` (string, required) - New text content (max ${MAX_ENTRY_LEN} characters).
 - `text_type` (string, required) - "I"|"S"|"R"|"H" — see GetTextElement.
-- `transport_request` (string, optional) - Transport request number.
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -1638,7 +1690,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 - `program_name` (string, required) - Parent program name.
 - `replace_existing` (boolean, optional) - If true (default), the TPOOL is replaced with the provided entries only. If false, existing rows are preserved and provided rows merge by (type, key).
 - `text_elements` (array, required) - Array of entries. Each: { type: "R"|"I"|"S"|"H", key?: string, text: string }. R ignores key (single-row program title — key defaults to program name). I requires a 3-char key. S requires a parameter / select-option name (max 8 chars). H requires one of "listHeader" or "columnHeader_N".
-- `transport_request` (string, optional) - Transport request number (informational).
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -2911,6 +2963,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 - `session_id` (string, optional) - Session ID from GetSession.
 - `session_state` (object, optional) - Session state from GetSession.
 - `skip_check` (boolean, optional) - Skip post-write syntax check. Default: false. When false, runs a program-tree syntax check on the parent program after DYNPRO_INSERT and surfaces any flow-logic errors with line numbers.
+- `transport_request` (string, optional) - Transport request for the screen (LIMU DYNP). Passed to the dispatcher; it is used only by a ZMCP_ADT_DISPATCH that records screens on a transport.
 
 ---
 
@@ -2928,6 +2981,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 - `screen_number` (string, required) - Screen number (e.g., 0100).
 - `session_id` (string, optional) - Session ID from GetSession.
 - `session_state` (object, optional) - Session state from GetSession.
+- `transport_request` (string, optional) - Transport request for the screen (LIMU DYNP). Passed to the dispatcher; it is used only by a ZMCP_ADT_DISPATCH that records screens on a transport.
 
 ---
 
@@ -2979,6 +3033,7 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 - `session_id` (string, optional) - Session ID from GetSession.
 - `session_state` (object, optional) - Session state from GetSession.
 - `skip_check` (boolean, optional) - Skip post-write syntax check. Default: false. When false, runs a program-tree syntax check on the parent program after DYNPRO_INSERT and surfaces any flow-logic errors with line numbers.
+- `transport_request` (string, optional) - Transport request for the screen (LIMU DYNP). Passed to the dispatcher; it is used only by a ZMCP_ADT_DISPATCH that records screens on a transport.
 
 ---
 
@@ -3118,4 +3173,4 @@ Legacy systems support a subset of tools — primarily Class, Interface, View, P
 
 ---
 
-*Last updated: 2026-11-24*
+*Last updated: 2026-12-22*

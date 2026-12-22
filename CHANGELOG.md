@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+## [4.19.0] - 2026-12-22
+
+### Added
+- **`CreateProgramVariant`** (writes): saves a selection screen variant of a customer report through the new dispatcher action `VARIANT_CREATE` (`RS_CREATE_VARIANT`), in the logon client, and answers the values read back from SAP. The report is not run. Refused for SAP reports, in a production client, for unknown fields and for a variant that exists already (`overwrite` replaces only one of the same SAP user). Allowed on DEV and QA profiles, blocked on PRD.
+- **`MCP_HR_DATA` (profile `sap.env`: `block` | `allow`, default `block`):** one switch for HR data on every row-read path. **Changed behaviour:** with `block` HR tables stay closed also with `MCP_BLOCKLIST_PROFILE=off`. With `allow` only the HR category steps aside; the SAP authority and the other categories stay. The value goes to `ZMCP_ADT_DISPATCH` as `allow_hr` (TABLE_READ, REMOTE_READ, REMOTE_COUNT, REMOTE_JOBLOG); it is taken from the profile only, never from the launching shell.
+- **`GetRemoteJobLog`** (read-only): the log lines of one background job in another system over an SM59 destination, through the new dispatcher action `REMOTE_JOBLOG` (`/SDF/CCM_AGS_CC_GET_JOBLOG`, add-on ST-PI). Exact job name and count; user IDs of the job steps are hidden and HR jobs refused in SAP. Without a destination it lists the saved ones; an older dispatcher is named with the upload hint.
+
+### Fixed
+- **`GetRemoteTableContents` on systems with the newer `RFC_READ_TABLE`:** a field that does not exist was reported as "no database table"; the missing field is named now. A refused page (`skip_rows`) says what paging needs. The dispatcher sources page with `GET_SORTED` and report a refusal that came back as 0 rows.
+- **`GetRemoteTableContents` says why a read was refused.** After "the WHERE condition is not valid", "a requested field is not on …" or "a row is longer than 512 characters" it reads the table's fields from DD03L in the remote system and names the missing field with the fields there are, the field lengths, or the form for comparing two fields (`BMENG > VBBE~PIKMG`). No change on the SAP side.
+- **Long `IN ('1','2',…)` lists without blanks** are split after a comma too; before, a run over 72 characters was refused.
+- **`GetTableContents` with `where`** was answered with unfiltered rows; it is refused now and points to `GetSqlQuery`.
+
 ## [4.18.0] - 2026-12-14
 
 ### Fixed

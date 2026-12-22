@@ -15,7 +15,10 @@
  *   - `minimal`  — PII + credentials only
  *   - `standard` — minimal + Protected Business Data        (default)
  *   - `strict`   — standard + Audit/Security + Comm/Workflow
- *   - `off`     — disable the guard entirely (NOT recommended)
+ *   - `off`     — disable the guard (NOT recommended); HR data stays closed
+ *
+ * HR data has its own switch, `MCP_HR_DATA` (block | allow, see hrData.ts): blocked on every
+ * profile, "off" included, unless the user set it to allow.
  *
  * Configure via env:
  *   - `MCP_BLOCKLIST_PROFILE`  — one of the profile names above
@@ -35,6 +38,7 @@ exports.formatAskPrompt = formatAskPrompt;
 exports.partitionHits = partitionHits;
 exports.evaluateHits = evaluateHits;
 exports.activeProfile = activeProfile;
+const hrData_1 = require("./hrData");
 const personalMask_1 = require("./personalMask");
 const TIER_ORDER = {
     minimal: 1,
@@ -147,7 +151,7 @@ const RAW = [
         ],
     },
     {
-        category: 'HR / Payroll / Personnel',
+        category: hrData_1.HR_CATEGORY,
         tier: 'minimal',
         action: 'deny',
         why: 'Employee PII, salary, payroll results, medical data',
@@ -489,12 +493,23 @@ function extractTablesFromSql(sql) {
     return [...out];
 }
 function matchOne(name, profile) {
+    const upper = name.toUpperCase();
+    const hrOpen = (0, hrData_1.hrDataAllowed)();
+    if (!hrOpen && (0, hrData_1.isHrTable)(upper))
+        return {
+            table: upper,
+            category: hrData_1.HR_CATEGORY,
+            tier: 'minimal',
+            action: 'deny',
+            why: 'Employee data; the user opens it with the profile setting MCP_HR_DATA=allow',
+        };
     if (profile === 'off')
         return null;
-    const upper = name.toUpperCase();
     const maxTier = TIER_ORDER[profile];
     for (const e of COMPILED) {
         if (TIER_ORDER[e.tier] > maxTier)
+            continue;
+        if (hrOpen && e.category === hrData_1.HR_CATEGORY)
             continue;
         if (e.exact.has(upper) || e.patterns.some((p) => p.test(upper))) {
             return {
@@ -515,8 +530,6 @@ function matchOne(name, profile) {
  */
 function checkTables(names) {
     const profile = readProfile();
-    if (profile === 'off')
-        return [];
     const allow = readSetEnv('MCP_ALLOW_TABLE');
     const extend = readExtendPatterns();
     const hits = [];
@@ -531,7 +544,7 @@ function checkTables(names) {
             continue;
         }
         let m = matchOne(upper, profile);
-        if (!m) {
+        if (!m && profile !== 'off') {
             if (extend.exact.has(upper) ||
                 extend.patterns.some((p) => p.test(upper))) {
                 m = {

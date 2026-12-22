@@ -72,6 +72,12 @@ describe('readonlyGuard — checkToolAllowed (pure matrix)', () => {
     expect(checkToolAllowed('RunUnitTest', 'QA')).toBeNull();
   });
 
+  it('QA tier allows a test variant, by its exact name; PRD does not', () => {
+    expect(checkToolAllowed('CreateProgramVariant', 'QA')).toBeNull();
+    expect(checkToolAllowed('CreateProgramVariants', 'QA')).toMatch(/mutates/);
+    expect(checkToolAllowed('CreateProgramVariant', 'PRD')).toMatch(/mutates/);
+  });
+
   it('QA tier allows reads and dump/profile analysis', () => {
     for (const t of reads) {
       expect(checkToolAllowed(t, 'QA')).toBeNull();

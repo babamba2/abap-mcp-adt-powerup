@@ -10,6 +10,7 @@ import {
   parseCountSelect,
   parseSimpleSelect,
 } from '../../../lib/legacyTableRead';
+import { hrDataAllowed } from '../../../lib/policy/hrData';
 import {
   MASK_JSON_SCHEMA,
   maskPayload,
@@ -301,7 +302,8 @@ export async function checkViewBases(
   logger?: HandlerContext['logger'],
   exempt?: (all: string[]) => boolean,
 ): Promise<void> {
-  if (!tables.length || activeProfile() === 'off') return;
+  // blocklist off: only HR tables are left to look for, unless the profile opens them too
+  if (!tables.length || (activeProfile() === 'off' && hrDataAllowed())) return;
   let bases: string[];
   try {
     bases = await viewBaseTables(

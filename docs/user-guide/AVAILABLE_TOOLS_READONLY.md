@@ -3,7 +3,7 @@
 Generated from code in `src/handlers/**` (not from docs).
 
 - Level: Read-Only
-- Total tools: 73
+- Total tools: 79
 
 ## Navigation
 
@@ -35,6 +35,8 @@ Generated from code in `src/handlers/**` (not from docs).
     - [GetIncludesList](#getincludeslist-read-only-include)
   - [Interface](#read-only-interface)
     - [ReadInterface](#readinterface-read-only-interface)
+  - [Message Class](#read-only-message-class)
+    - [ReadMessageClass](#readmessageclass-read-only-message-class)
   - [Metadata Extension](#read-only-metadata-extension)
     - [ReadMetadataExtension](#readmetadataextension-read-only-metadata-extension)
   - [Package](#read-only-package)
@@ -64,11 +66,15 @@ Generated from code in `src/handlers/**` (not from docs).
     - [GetAdobeFormContent](#getadobeformcontent-read-only-system)
     - [GetAdtTypes](#getadttypes-read-only-system)
     - [GetAreaMenu](#getareamenu-read-only-system)
+    - [GetIconImages](#geticonimages-read-only-system)
     - [GetInactiveObjects](#getinactiveobjects-read-only-system)
     - [GetJobUsage](#getjobusage-read-only-system)
     - [GetObjectInfo](#getobjectinfo-read-only-system)
     - [GetObjectNodeFromCache](#getobjectnodefromcache-read-only-system)
     - [GetObjectStructure](#getobjectstructure-read-only-system)
+    - [GetObjectVersions](#getobjectversions-read-only-system)
+    - [GetObjectVersionSource](#getobjectversionsource-read-only-system)
+    - [GetRemoteJobLog](#getremotejoblog-read-only-system)
     - [GetSession](#getsession-read-only-system)
     - [GetSmartFormContent](#getsmartformcontent-read-only-system)
     - [GetSmartFormLayout](#getsmartformlayout-read-only-system)
@@ -83,6 +89,7 @@ Generated from code in `src/handlers/**` (not from docs).
     - [RenderAdobeForm](#renderadobeform-read-only-system)
     - [RenderAdobeXdp](#renderadobexdp-read-only-system)
     - [RenderSmartForm](#rendersmartform-read-only-system)
+    - [RunClass](#runclass-read-only-system)
     - [RuntimeAnalyzeDump](#runtimeanalyzedump-read-only-system)
     - [RuntimeAnalyzeProfilerTrace](#runtimeanalyzeprofilertrace-read-only-system)
     - [RuntimeCreateProfilerTraceParameters](#runtimecreateprofilertraceparameters-read-only-system)
@@ -333,6 +340,20 @@ Generated from code in `src/handlers/**` (not from docs).
 **Parameters:**
 - `interface_name` (string, required) - Interface name (e.g., ZIF_MY_INTERFACE).
 - `version` (string, optional (default: active)) - Version to read: "active" (default) or "inactive".
+
+---
+
+<a id="read-only-message-class"></a>
+### Read-Only / Message Class
+
+<a id="readmessageclass-read-only-message-class"></a>
+#### ReadMessageClass (Read-Only / Message Class)
+**Description:** [read-only] Read a message class (SE91): package, master language and every message (number, text, self-explanatory flag, long text present). Use before UpdateMessageClass.
+
+**Source:** `src/handlers/message_class/readonly/handleReadMessageClass.ts`
+
+**Parameters:**
+- `message_class_name` (string, required) - Message class name, e.g. ZMM_MSG
 
 ---
 
@@ -612,6 +633,17 @@ Generated from code in `src/handlers/**` (not from docs).
 
 ---
 
+<a id="geticonimages-read-only-system"></a>
+#### GetIconImages (Read-Only / System)
+**Description:** [read-only] Fetch SAP classic icon images (GIF, base64) from the system's MIME repository, e.g. s_b_okay or @B_OKAY@. Max ${MAX_ICON_NAMES} names per call, 64 KB per image. Returns { success, images:[{name,mime,base64}], missing, errors }.
+
+**Source:** `src/handlers/system/readonly/handleGetIconImages.ts`
+
+**Parameters:**
+- `names` (array, required) - Icon file names (s_b_okay) or INTERNAL codes (@B_OKAY@). Letters, digits and underscore only.
+
+---
+
 <a id="getinactiveobjects-read-only-system"></a>
 #### GetInactiveObjects (Read-Only / System)
 **Description:** [read-only] Get a list of inactive ABAP objects — modified but not yet activated, pending activation. Shows classes, tables, CDS views, and other objects awaiting activation.
@@ -625,7 +657,7 @@ Generated from code in `src/handlers/**` (not from docs).
 
 <a id="getjobusage-read-only-system"></a>
 #### GetJobUsage (Read-Only / System)
-**Description:** [read-only] Check whether programs are used as background job steps (SM37 jobs, TBTCO/TBTCP): true when the program is a step of a job that is scheduled now (released/ready/active, incl. periodic) or that finished/was cancelled in the last N months. SE38/SA38 dialog runs do not count. `oldest` = start date of the oldest finished job still kept; job reorganization deletes older ones, so when `complete` is false a false means "no job since <oldest>". No user names are returned. ECC-only (ZMCP_WL_JOB_USAGE bridge FM).
+**Description:** [read-only] Check whether programs are used as background job steps (SM37 jobs, TBTCO/TBTCP): true when the program is a step of a job that is scheduled now (released/ready/active, incl. periodic) or that finished/was cancelled in the last N months. SE38/SA38 dialog runs do not count. `oldest` = start date of the oldest finished job still kept; job reorganization deletes older ones, so when `complete` is false a false means "no job since <oldest>". No user names are returned. Reads ZMCP_WL_JOB_USAGE: ECC through the OData / NCo bridge, S/4HANA through the ZMCP_ADT_DISPATCH FM_PROXY action.
 
 **Source:** `src/handlers/system/readonly/handleGetJobUsage.ts`
 
@@ -671,6 +703,48 @@ Generated from code in `src/handlers/**` (not from docs).
 **Parameters:**
 - `objectname` (string, required) - ADT object name (e.g. /CBY/ACQ_DDL)
 - `objecttype` (string, required) - ADT object type (e.g. DDLS/DF)
+
+---
+
+<a id="getobjectversions-read-only-system"></a>
+#### GetObjectVersions (Read-Only / System)
+**Description:** [read-only] List the source versions of an ABAP object (SE38 / SE80 "Versions"): version number, date, author, transport request, and the content_uri that GetObjectVersionSource reads. Programs, includes, classes (one part at a time), interfaces, function modules, and CDS / RAP sources (DDLS, DDLX, BDEF, DCLS, SRVD). Uses the ADT revision feed; on a system without it, falls back to the version directory VRSD (list only, no content_uri).
+
+**Source:** `src/handlers/system/readonly/handleGetObjectVersions.ts`
+
+**Parameters:**
+- `class_include` (string, optional) - Class part for CLAS/OC (default main).
+- `function_group` (string, optional) - Function group — required for a function module (FUGR/FF).
+- `max_versions` (number, optional) - Newest N versions (default 50).
+- `object_name` (string, required) - Object name, e.g. ZSDR0001
+- `object_type` (string, required) - One of ${VERSIONED_TYPES.join(', ')} (PROG, INCLUDE, CLAS, INTF, FUNC also accepted).
+
+---
+
+<a id="getobjectversionsource-read-only-system"></a>
+#### GetObjectVersionSource (Read-Only / System)
+**Description:** [read-only] Read the source of one earlier version of an ABAP object. Pass the content_uri from GetObjectVersions, or the object plus its version number (the version list is read first). Compare it with the current source (GetProgram / GetClass …) to see what a transport changed.
+
+**Source:** `src/handlers/system/readonly/handleGetObjectVersionSource.ts`
+
+**Parameters:**
+- `class_include` (string, optional) - Class part (default main).
+- `content_uri` (string, optional) - content_uri of a version from GetObjectVersions (wins over the object fields).
+- `function_group` (string, optional) - Function group of a function module.
+- `object_name` (string, optional) - Object name (with version).
+- `object_type` (string, optional) - PROG/P, PROG/I, CLAS/OC, INTF/OI or FUGR/FF (with version).
+- `version` (string, optional) - Version number as listed, e.g. 00003 or 3.
+
+---
+
+<a id="getremotejoblog-read-only-system"></a>
+#### GetRemoteJobLog (Read-Only / System)
+**Description:** [read-only; needs the REMOTE_JOBLOG action in ZMCP_ADT_DISPATCH] Read the job log (SM37) of ONE background job in 
+
+**Source:** `src/handlers/system/readonly/handleGetRemoteJobLog.ts`
+
+**Parameters:**
+- None
 
 ---
 
@@ -745,7 +819,7 @@ Generated from code in `src/handlers/**` (not from docs).
 
 <a id="gettcodeusage-read-only-system"></a>
 #### GetTcodeUsage (Read-Only / System)
-**Description:** [read-only] Check whether transactions were used in the last N months, from the ST03N workload monthly aggregates. Returns one boolean per transaction plus `coverage` = months that actually hold workload data; when coverage < months, false means "not used in the last <coverage> months". No user names are returned. ECC-only (ZMCP_WL_TCODE_USAGE bridge FM).
+**Description:** [read-only] Check whether transactions were used in the last N months, from the ST03N workload monthly aggregates. Returns one boolean per transaction plus `coverage` = months that actually hold workload data; when coverage < months, false means "not used in the last <coverage> months". No user names are returned. Reads ZMCP_WL_TCODE_USAGE: ECC through the OData / NCo bridge, S/4HANA through the ZMCP_ADT_DISPATCH FM_PROXY action.
 
 **Source:** `src/handlers/system/readonly/handleGetTcodeUsage.ts`
 
@@ -869,6 +943,17 @@ Generated from code in `src/handlers/**` (not from docs).
 - `language` (string, optional) - Output language: 1-char SAP key or 2-letter ISO code. Default: logon language.
 - `values` (object, optional) - Interface parameter → value, in internal format: structures as objects with the ABAP component names, TABLES parameters / table types as arrays, dates "2026-10-16", times "14:00:00", amounts and quantities as numbers. Parameters left out are passed initial.
 - `values_file` (string, optional) - Path of a JSON file with the same object as `values` (for large interfaces): a .json file inside the MCP output directory or the profile work folder, at most 1 MB. Ignored when `values` is given.
+
+---
+
+<a id="runclass-read-only-system"></a>
+#### RunClass (Read-Only / System)
+**Description:** [runtime] Run an ABAP class that implements IF_OO_ADT_CLASSRUN (ADT "Run as console application") and return what its main method wrote with out->write( ). Executes code: development systems only (blocked on QA / PRD by the tier guard).
+
+**Source:** `src/handlers/system/readonly/handleRunClass.ts`
+
+**Parameters:**
+- `class_name` (string, required) - Class implementing IF_OO_ADT_CLASSRUN.
 
 ---
 
@@ -1158,4 +1243,4 @@ Generated from code in `src/handlers/**` (not from docs).
 
 ---
 
-*Last updated: 2026-11-24*
+*Last updated: 2026-12-22*

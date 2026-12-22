@@ -36,7 +36,7 @@ export const TOOL_DEFINITION = {
     properties: {
       transport_request: {
         type: 'string',
-        description: 'Request number (not a task), e.g. HKDK900123',
+        description: 'Request number (not a task), e.g. DEVK900123',
       },
       add_objects: {
         type: 'array',

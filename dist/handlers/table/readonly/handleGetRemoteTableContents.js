@@ -35,8 +35,10 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.readRemoteDestinations = readRemoteDestinations;
+exports.missingDestinationText = missingDestinationText;
 exports.rememberRemoteDestination = rememberRemoteDestination;
 exports.splitWhereLines = splitWhereLines;
+exports.conditionFields = conditionFields;
 exports.dispatchErrorText = dispatchErrorText;
 exports.handleGetRemoteTableContents = handleGetRemoteTableContents;
 const fs = __importStar(require("fs"));
@@ -44,6 +46,7 @@ const os = __importStar(require("os"));
 const path = __importStar(require("path"));
 const z = __importStar(require("zod"));
 const maskedRead_1 = require("../../../lib/policy/maskedRead");
+const hrData_1 = require("../../../lib/policy/hrData");
 const maskSecret_1 = require("../../../lib/policy/maskSecret");
 const personalMask_1 = require("../../../lib/policy/personalMask");
 const tableBlocklist_1 = require("../../../lib/policy/tableBlocklist");
@@ -69,7 +72,9 @@ exports.TOOL_DEFINITION = {
         'or enter another. A destination is saved after its first successful read. Business tables are ' +
         'allowed; the table blocklist still applies. One table per call (no joins); a row longer than 512 ' +
         'characters fails, so pick fields. Filter on key / indexed fields (large tables time out otherwise) ' +
-        'and page large extracts with skip_rows. count_only counts every row of the table (no condition; needs the ' +
+        'and page large extracts with skip_rows. Before the first read of a table, check its fields in the REMOTE ' +
+        "system (DD03L there, TABNAME = '<table>' AND AS4LOCAL = 'A'): they can differ from the connected system. " +
+        'count_only counts every row of the table (no condition; needs the ' +
         'REMOTE_COUNT action of the dispatcher) and answers {count, counted: true} without rows.',
     inputSchema: {
         table_name: z.string().describe('Table in the remote system, e.g. VBAK.'),
@@ -80,7 +85,8 @@ exports.TOOL_DEFINITION = {
         where: z
             .string()
             .optional()
-            .describe("Open SQL condition without WHERE, e.g. VKORG = '1000'. No sub-queries."),
+            .describe("Open SQL condition without WHERE, e.g. VKORG = '1000'. No sub-queries. To compare two fields, try the " +
+            'table name before the right one: BMENG > VBBE~PIKMG.'),
         max_rows: z
             .number()
             .optional()
@@ -88,7 +94,7 @@ exports.TOOL_DEFINITION = {
         skip_rows: z
             .number()
             .optional()
-            .describe('Rows to skip first, for paging (default 0).'),
+            .describe('Rows to skip first, for paging (default 0). Use a multiple of max_rows: newer systems refuse anything else.'),
         count_only: z
             .boolean()
             .optional()
@@ -128,11 +134,21 @@ function readRemoteDestinations() {
         return [];
     }
 }
+/** The refusal of a call without a destination: the saved list, so the agent lets the user pick (no default on purpose). */
+function missingDestinationText() {
+    const saved = readRemoteDestinations();
+    return saved.length
+        ? `destination is required. Saved for this profile (most recent first): ${saved.join(', ')}. ` +
+            'Ask the user to pick one of them or to name another SM59 destination.'
+        : 'destination is required and none is saved for this profile yet. Ask the user for the SM59 destination name.';
+}
 /**
  * Moves `dest` to the front of the saved list and writes config.json back, keeping every other key.
  * A failed write is only reported: the read itself already succeeded.
  */
 function rememberRemoteDestination(dest) {
+    if (dest.toUpperCase() === 'NONE')
+        return; // the connected system itself: nothing to offer again
     const file = profileConfigPath();
     if (!file || !fs.existsSync(file))
         return;
@@ -155,7 +171,8 @@ function rememberRemoteDestination(dest) {
 }
 /**
  * Splits an Open SQL condition into RFC_READ_TABLE OPTIONS lines of at most `width` characters.
- * Breaks only at whitespace outside quoted literals, so a literal is never cut in two.
+ * Breaks only outside quoted literals, so a literal is never cut in two: at whitespace, and in a run too long
+ * without any (IN ('1','2',…)) also after a comma or an opening and before a closing parenthesis.
  * @returns the lines (empty array for an empty condition)
  */
 function splitWhereLines(condition, width = OPTION_WIDTH) {
@@ -179,7 +196,7 @@ function splitWhereLines(condition, width = OPTION_WIDTH) {
         tokens.push(cur);
     const lines = [];
     let line = '';
-    for (const t of tokens) {
+    for (const t of tokens.flatMap((x) => x.length > width ? splitAtLists(x) : [x])) {
         if (t.length > width) {
             throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, `where: "${t.slice(0, 40)}…" is longer than ${width} characters; RFC_READ_TABLE cannot split it`);
         }
@@ -196,6 +213,118 @@ function splitWhereLines(condition, width = OPTION_WIDTH) {
         lines.push(line);
     return lines;
 }
+/** The pieces of a condition run without whitespace, cut after , and ( and before ) outside literals. */
+function splitAtLists(run) {
+    const parts = [];
+    let cur = '';
+    let quoted = false;
+    const flush = () => {
+        if (cur)
+            parts.push(cur);
+        cur = '';
+    };
+    for (const ch of run) {
+        if (ch === "'")
+            quoted = !quoted;
+        if (!quoted && ch === ')')
+            flush();
+        cur += ch;
+        if (!quoted && (ch === ',' || ch === '('))
+            flush();
+    }
+    flush();
+    return parts;
+}
+const CONDITION_WORDS = new Set('AND OR NOT IN LIKE BETWEEN IS NULL INITIAL ESCAPE EQ NE LT GT LE GE'.split(' '));
+/** The condition in upper case with every literal emptied: only names, operators and numbers are left. */
+const withoutLiterals = (where) => where.replace(/'(?:[^']|'')*'/g, "''").toUpperCase();
+/** Field names a condition uses, without a leading "table~", each once. */
+function conditionFields(where) {
+    const names = withoutLiterals(String(where ?? '')).match(/[A-Z_/][\w/]*(?:~[A-Z_/][\w/]*)?/g);
+    return [
+        ...new Set((names ?? []).map((n) => n.split('~').pop())),
+    ].filter((n) => !CONDITION_WORDS.has(n));
+}
+/** The first comparison whose right side is a bare field name ("BMENG > PIKMG"), or null. */
+function bareFieldComparison(where, known) {
+    const re = /([A-Z_/][\w/~]*)\s*(<>|<=|>=|=|<|>|\b(?:EQ|NE|LT|GT|LE|GE)\b)\s*([A-Z_/][\w/]*)(?![\w/~])/g;
+    for (const [, left, op, right] of withoutLiterals(String(where ?? '')).matchAll(re))
+        if (known.has(right))
+            return { left, op, right };
+    return null;
+}
+// Field names shown in an error; a very wide table would otherwise fill the answer.
+const FIELDS_SHOWN = 300;
+/**
+ * Says what is wrong with a refused read, from the table's fields in the REMOTE system (DD03L there: the
+ * connected system can define the table differently). Read only after a failure, so a good read costs nothing.
+ * @returns the message with the reason added, or the message as it was when it is about something else
+ */
+async function explainRefusedRead(message, connection, params, where) {
+    const condition = /WHERE condition is not valid/i.test(message);
+    const tooLong = /row is longer than/i.test(message);
+    // the newer RFC_READ_TABLE answers a field that does not exist with "no database table"
+    const noTable = /has no database table/i.test(message);
+    if (!condition &&
+        !tooLong &&
+        !noTable &&
+        !/requested field is not on/i.test(message))
+        return message;
+    const table = params.table_name;
+    let rows = [];
+    try {
+        const { result } = await (0, rfcBackend_1.callDispatch)(connection, 'REMOTE_READ', {
+            destination: params.destination,
+            table_name: 'DD03L',
+            field_list: ['FIELDNAME', 'POSITION', 'LENG'],
+            options: splitWhereLines(`TABNAME = '${table.replace(/'/g, "''")}' AND AS4LOCAL = 'A'`),
+            max_rows: MAX_ROWS,
+            skip_rows: 0,
+        });
+        const parsed = typeof result === 'string' ? JSON.parse(result) : result;
+        if (Array.isArray(parsed?.rows))
+            rows = parsed.rows.filter(Boolean);
+    }
+    catch {
+        /* DD03L not readable there: the general hint below */
+    }
+    const fields = rows
+        .map((r) => ({
+        name: String(r.FIELDNAME ?? '').trim(),
+        pos: Number(r.POSITION),
+        len: Number(r.LENG) || 0,
+    }))
+        .filter((f) => f.name && !f.name.startsWith('.')) // .INCLUDE rows
+        .sort((a, b) => a.pos - b.pos);
+    if (!fields.length)
+        return `${message}. The fields of ${table} could not be read from DD03L on ${params.destination}; check there that every field used exists`;
+    const known = new Set(fields.map((f) => f.name));
+    const list = (some, text) => some.slice(0, FIELDS_SHOWN).map(text).join(', ') +
+        (some.length > FIELDS_SHOWN
+            ? ` … (${some.length - FIELDS_SHOWN} more)`
+            : '');
+    const asked = condition ? conditionFields(where) : params.field_list;
+    const missing = asked.filter((f) => !known.has(f));
+    if (!tooLong && missing.length)
+        return `${message}. Not in ${table} on ${params.destination}: ${missing.join(', ')}. Available there: ${list(fields, (f) => f.name)}`;
+    if (tooLong) {
+        const read = params.field_list.length
+            ? fields.filter((f) => params.field_list.includes(f.name))
+            : fields;
+        const total = read.reduce((n, f) => n + f.len, 0);
+        return `${message}. The ${read.length} fields asked for have about ${total} characters (DDIC lengths; numbers print longer). Lengths: ${list(read, (f) => `${f.name} ${f.len}`)}`;
+    }
+    if (noTable)
+        return `${message}. Every field asked for is in DD03L of ${params.destination}: ${table} may have no database table there`;
+    // an older dispatcher pages without GET_SORTED, which the newer RFC_READ_TABLE refuses with the same exception
+    if (condition && params.skip_rows > 0)
+        message +=
+            '. skip_rows can be the reason too: it must be a multiple of max_rows, and an older ZMCP_ADT_DISPATCH cannot page on a newer system (update it)';
+    const cmp = condition ? bareFieldComparison(where, known) : null;
+    if (cmp)
+        return `${message}. A bare field name on the right side of a comparison is not taken for a field; try it with its table: ${cmp.left} ${cmp.op} ${table}~${cmp.right}`;
+    return `${message}. Every field used exists in ${table} on ${params.destination}: check the operators, the literals and the parentheses`;
+}
 /**
  * callDispatch throws "ZMCP_ADT_DISPATCH error (action=…, subrc=…): <message>" on a non-zero subrc.
  * Returns the REMOTE_READ message unchanged, or an install hint when the dispatcher lacks the action.
@@ -205,9 +334,9 @@ function dispatchErrorText(error) {
     const unknown = msg.match(/Unknown action:\s*(REMOTE_\w+)/i);
     if (unknown) {
         return (`${unknown[1].toUpperCase()} is not in ZMCP_ADT_DISPATCH on the connected system. Upload the current ` +
-            'dispatcher source (sc4sap abap/zmcp_adt_dispatch.abap or _ecc.abap) there first.');
+            'dispatcher source (sc4sap abap/zmcp_adt_dispatch.abap, _ecc.abap or _731.abap) there first.');
     }
-    return msg.replace(/^ZMCP_ADT_DISPATCH error \(action=REMOTE_\w+, subrc=\d+\):\s*/, '');
+    return (0, hrData_1.explainHrRefusal)(msg.replace(/^ZMCP_ADT_DISPATCH error \(action=REMOTE_\w+, subrc=\d+\):\s*/, ''));
 }
 /**
  * GetRemoteTableContents: rows of one table in another SAP system via the dispatcher action
@@ -223,12 +352,7 @@ async function handleGetRemoteTableContents(context, args) {
         }
         const destination = String(args.destination ?? '').trim(); // SM59 names are case-sensitive
         if (!destination) {
-            // No default destination on purpose: the agent shows the saved list and lets the user pick.
-            const saved = readRemoteDestinations();
-            throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, saved.length
-                ? `destination is required. Saved for this profile (most recent first): ${saved.join(', ')}. ` +
-                    'Ask the user to pick one of them or to name another SM59 destination.'
-                : 'destination is required and none is saved for this profile yet. Ask the user for the SM59 destination name.');
+            throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, missingDestinationText());
         }
         const tableName = String(args.table_name).trim().toUpperCase();
         const verdict = (0, tableBlocklist_1.evaluateHits)((0, tableBlocklist_1.checkTables)([tableName]), args.acknowledge_risk === true, (0, tableBlocklist_1.activeProfile)());
@@ -251,6 +375,7 @@ async function handleGetRemoteTableContents(context, args) {
                 ({ result: counted } = await (0, rfcBackend_1.callDispatch)(connection, 'REMOTE_COUNT', {
                     destination,
                     table_name: tableName,
+                    ...(0, hrData_1.hrDispatchParam)(),
                 }));
             }
             catch (e) {
@@ -303,10 +428,13 @@ async function handleGetRemoteTableContents(context, args) {
         };
         let result;
         try {
-            ({ result } = await (0, rfcBackend_1.callDispatch)(connection, 'REMOTE_READ', params));
+            ({ result } = await (0, rfcBackend_1.callDispatch)(connection, 'REMOTE_READ', {
+                ...params,
+                ...(0, hrData_1.hrDispatchParam)(),
+            }));
         }
         catch (e) {
-            throw new Error(dispatchErrorText(e));
+            throw new Error(await explainRefusedRead(dispatchErrorText(e), connection, params, args.where));
         }
         rememberRemoteDestination(destination); // saved only after a read worked, so typos never enter the list
         if (mask && ddic) {

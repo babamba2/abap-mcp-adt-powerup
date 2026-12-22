@@ -64,6 +64,10 @@ exports.TOOL_DEFINITION = {
             .boolean()
             .optional()
             .describe('Return full column metadata (type, length, description) instead of column names only. Default false.'),
+        where: z
+            .unknown()
+            .optional()
+            .describe('Not supported: a call with a condition is refused. Use GetSqlQuery to filter rows.'),
         acknowledge_risk: z
             .boolean()
             .optional()
@@ -113,6 +117,10 @@ async function handleGetTableContents(context, args) {
     try {
         if (!args?.table_name) {
             throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, 'Table name is required');
+        }
+        // ignoring it would answer unfiltered rows as if the condition held
+        if (args.where !== undefined && String(args.where).trim() !== '') {
+            throw new utils_1.McpError(utils_1.ErrorCode.InvalidParams, 'GetTableContents takes no where condition; no rows were read. Use GetSqlQuery to filter rows.');
         }
         const tableName = args.table_name;
         const maxRows = args.max_rows || DEFAULT_MAX_ROWS;

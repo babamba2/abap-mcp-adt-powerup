@@ -93,6 +93,7 @@ const SAP_ENV_KEYS_TO_CLEAR = [
     'MCP_BLOCKLIST_PROFILE',
     'MCP_BLOCKLIST_EXTEND',
     'MCP_ALLOW_TABLE',
+    'MCP_HR_DATA',
 ];
 /** Every key with this prefix is wiped on apply (see applyProfile). */
 const SAP_RFC_KEY_PREFIX = 'SAP_RFC_';

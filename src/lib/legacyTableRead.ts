@@ -17,6 +17,7 @@
 
 import type { IAbapConnection } from '@babamba2/mcp-abap-adt-interfaces';
 import type { SqlQueryResponse } from '../handlers/system/readonly/handleGetSqlQuery';
+import { explainHrRefusal, hrDispatchParam } from './policy/hrData';
 import { activeProfile } from './policy/tableBlocklist';
 import { callDispatch } from './rfcBackend';
 
@@ -160,10 +161,13 @@ async function tableRead(
       table_name: table,
       ...params,
       ...(allTables ? { all_tables: 'X' } : {}),
+      ...hrDispatchParam(),
     });
     return result;
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
+    const hr = explainHrRefusal(msg);
+    if (hr !== msg) throw new Error(hr);
     if (allTables && /is not allowed/i.test(msg)) {
       throw new Error(
         isDispatcherCredentialTable(table)

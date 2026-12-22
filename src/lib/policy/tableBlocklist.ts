@@ -14,7 +14,10 @@
  *   - `minimal`  — PII + credentials only
  *   - `standard` — minimal + Protected Business Data        (default)
  *   - `strict`   — standard + Audit/Security + Comm/Workflow
- *   - `off`     — disable the guard entirely (NOT recommended)
+ *   - `off`     — disable the guard (NOT recommended); HR data stays closed
+ *
+ * HR data has its own switch, `MCP_HR_DATA` (block | allow, see hrData.ts): blocked on every
+ * profile, "off" included, unless the user set it to allow.
  *
  * Configure via env:
  *   - `MCP_BLOCKLIST_PROFILE`  — one of the profile names above
@@ -25,6 +28,7 @@
  * Patterns use `*` as `[A-Z0-9_]*` and are matched case-insensitively.
  */
 
+import { HR_CATEGORY, hrDataAllowed, isHrTable } from './hrData';
 import { isPersonalField } from './personalMask';
 
 export type BlocklistAction = 'deny' | 'ask';
@@ -158,7 +162,7 @@ const RAW: RawEntry[] = [
     ],
   },
   {
-    category: 'HR / Payroll / Personnel',
+    category: HR_CATEGORY,
     tier: 'minimal',
     action: 'deny',
     why: 'Employee PII, salary, payroll results, medical data',
@@ -502,11 +506,21 @@ function matchOne(
   name: string,
   profile: BlocklistProfile,
 ): BlocklistMatch | null {
-  if (profile === 'off') return null;
   const upper = name.toUpperCase();
+  const hrOpen = hrDataAllowed();
+  if (!hrOpen && isHrTable(upper))
+    return {
+      table: upper,
+      category: HR_CATEGORY,
+      tier: 'minimal',
+      action: 'deny',
+      why: 'Employee data; the user opens it with the profile setting MCP_HR_DATA=allow',
+    };
+  if (profile === 'off') return null;
   const maxTier = TIER_ORDER[profile];
   for (const e of COMPILED) {
     if (TIER_ORDER[e.tier] > maxTier) continue;
+    if (hrOpen && e.category === HR_CATEGORY) continue;
     if (e.exact.has(upper) || e.patterns.some((p) => p.test(upper))) {
       return {
         table: upper,
@@ -527,7 +541,6 @@ function matchOne(
  */
 export function checkTables(names: string[]): BlocklistMatch[] {
   const profile = readProfile();
-  if (profile === 'off') return [];
 
   const allow = readSetEnv('MCP_ALLOW_TABLE');
   const extend = readExtendPatterns();
@@ -547,7 +560,7 @@ export function checkTables(names: string[]): BlocklistMatch[] {
     }
 
     let m = matchOne(upper, profile);
-    if (!m) {
+    if (!m && profile !== 'off') {
       if (
         extend.exact.has(upper) ||
         extend.patterns.some((p) => p.test(upper))

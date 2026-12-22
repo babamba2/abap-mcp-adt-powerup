@@ -254,6 +254,10 @@ import {
   handleCreateProgram,
 } from '../../../handlers/program/high/handleCreateProgram';
 import {
+  TOOL_DEFINITION as CreateProgramVariant_Tool,
+  handleCreateProgramVariant,
+} from '../../../handlers/program/high/handleCreateProgramVariant';
+import {
   TOOL_DEFINITION as DeleteProgram_Tool,
   handleDeleteProgram,
 } from '../../../handlers/program/high/handleDeleteProgram';
@@ -759,6 +763,10 @@ export class HighLevelHandlersGroup extends BaseHandlerGroup {
       {
         toolDefinition: UpdateInclude_Tool,
         handler: withContext(handleUpdateInclude),
+      },
+      {
+        toolDefinition: CreateProgramVariant_Tool,
+        handler: withContext(handleCreateProgramVariant),
       },
       {
         toolDefinition: UpdateMessageClass_Tool,

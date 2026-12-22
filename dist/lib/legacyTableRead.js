@@ -23,6 +23,7 @@ exports.parseCountSelect = parseCountSelect;
 exports.parseSimpleSelect = parseSimpleSelect;
 exports.legacyTableCount = legacyTableCount;
 exports.legacyTableRead = legacyTableRead;
+const hrData_1 = require("./policy/hrData");
 const tableBlocklist_1 = require("./policy/tableBlocklist");
 const rfcBackend_1 = require("./rfcBackend");
 /** Tables the dispatcher's TABLE_READ accepts (keep in sync with the ABAP allow list). */
@@ -142,11 +143,15 @@ async function tableRead(connection, table, params) {
             table_name: table,
             ...params,
             ...(allTables ? { all_tables: 'X' } : {}),
+            ...(0, hrData_1.hrDispatchParam)(),
         });
         return result;
     }
     catch (e) {
         const msg = String(e?.message ?? e);
+        const hr = (0, hrData_1.explainHrRefusal)(msg);
+        if (hr !== msg)
+            throw new Error(hr);
         if (allTables && /is not allowed/i.test(msg)) {
             throw new Error(isDispatcherCredentialTable(table)
                 ? `${msg} — credential / user master tables stay closed on every blocklist profile, off included.`

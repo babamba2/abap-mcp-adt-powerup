@@ -134,6 +134,10 @@ import {
   handleGetObjectVersions,
 } from '../../../handlers/system/readonly/handleGetObjectVersions';
 import {
+  TOOL_DEFINITION as GetRemoteJobLog_Tool,
+  handleGetRemoteJobLog,
+} from '../../../handlers/system/readonly/handleGetRemoteJobLog';
+import {
   TOOL_DEFINITION as GetSmartFormContent_Tool,
   handleGetSmartFormContent,
 } from '../../../handlers/system/readonly/handleGetSmartFormContent';
@@ -209,6 +213,10 @@ export class ReadOnlyHandlersGroup extends BaseHandlerGroup {
         toolDefinition: GetRemoteTableContents_Tool,
         handler: (args: any) =>
           handleGetRemoteTableContents(this.context, args),
+      },
+      {
+        toolDefinition: GetRemoteJobLog_Tool,
+        handler: (args: any) => handleGetRemoteJobLog(this.context, args),
       },
       {
         toolDefinition: GetPackageContents_Tool,

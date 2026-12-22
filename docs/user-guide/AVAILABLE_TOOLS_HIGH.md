@@ -3,7 +3,7 @@
 Generated from code in `src/handlers/**` (not from docs).
 
 - Level: High-Level
-- Total tools: 138
+- Total tools: 141
 
 ## Navigation
 
@@ -102,6 +102,8 @@ Generated from code in `src/handlers/**` (not from docs).
     - [DeleteInterface](#deleteinterface-high-level-interface)
     - [GetInterface](#getinterface-high-level-interface)
     - [UpdateInterface](#updateinterface-high-level-interface)
+  - [Message Class](#high-level-message-class)
+    - [UpdateMessageClass](#updatemessageclass-high-level-message-class)
   - [Metadata Extension](#high-level-metadata-extension)
     - [DeleteMetadataExtension](#deletemetadataextension-high-level-metadata-extension)
     - [GetMetadataExtension](#getmetadataextension-high-level-metadata-extension)
@@ -110,6 +112,7 @@ Generated from code in `src/handlers/**` (not from docs).
     - [GetPackage](#getpackage-high-level-package)
   - [Program](#high-level-program)
     - [CreateProgram](#createprogram-high-level-program)
+    - [CreateProgramVariant](#createprogramvariant-high-level-program)
     - [DeleteProgram](#deleteprogram-high-level-program)
     - [GetProgram](#getprogram-high-level-program)
     - [UpdateProgram](#updateprogram-high-level-program)
@@ -157,6 +160,7 @@ Generated from code in `src/handlers/**` (not from docs).
     - [WriteTextElementsBulk](#writetextelementsbulk-high-level-text-element)
   - [Transport](#high-level-transport)
     - [CreateTransport](#createtransport-high-level-transport)
+    - [UpdateTransport](#updatetransport-high-level-transport)
   - [Unit Test](#high-level-unit-test)
     - [CreateCdsUnitTest](#createcdsunittest-high-level-unit-test)
     - [CreateUnitTest](#createunittest-high-level-unit-test)
@@ -559,6 +563,7 @@ Generated from code in `src/handlers/**` (not from docs).
 - `objects` (array, required) - Objects to activate in one batch. Supply either explicit uri, or name+type (and parent_name for FUGR/FF, FUGR/I).
 - `preaudit` (boolean, optional) - Request pre-audit before activation. Default true.
 - `run_timeout_ms` (number, optional) - Max time to wait for the activation run to finish (runs endpoint only). Default 120000.
+- `transport_request` (string, optional) - SAP_SOURCE_BACKEND=odata only, CDS / RAP objects outside $ packages: the request that holds them.
 
 ---
 
@@ -1029,7 +1034,7 @@ Workflow:
 6. Returns updated data element details
 
 Supported type_kind values:
-- domain: Based on ABAP domain (requires type_name = domain name)
+- domain: Based on ABAP domain (requires type_name = domain name; without ADT, leave type_name out to keep the current type)
 - predefinedAbapType: Direct ABAP type (requires data_type, length, decimals)
 - refToPredefinedAbapType: Reference to ABAP type (requires data_type, length, decimals)
 - refToDictionaryType: Reference to another data element (requires type_name = data element name)
@@ -1477,6 +1482,23 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 
 ---
 
+<a id="high-level-message-class"></a>
+### High-Level / Message Class
+
+<a id="updatemessageclass-high-level-message-class"></a>
+#### UpdateMessageClass (High-Level / Message Class)
+**Description:** [writes] Add, change or delete messages of an existing message class (SE91). Pass only the messages to add or change and the numbers to delete: others stay as they are. Texts are written in the master language, at most 73 characters, & / &1-&4 placeholders allowed. Adds / changes go through ADT; deletes (and adds / changes when ADT fails) go through ZMCP_ADT_UTILS (FM ZMCP_MSAG_UPDATE), which records each message on the transport request. A message with a long text is not deleted (SE91). Reads the class back to confirm; no activation needed. Read the class first with ReadMessageClass and check where a message is used before deleting it.
+
+**Source:** `src/handlers/message_class/high/handleUpdateMessageClass.ts`
+
+**Parameters:**
+- `delete_numbers` (array, optional) - Message numbers to delete (ZMCP_ADT_UTILS route; all languages of the message are removed).
+- `message_class_name` (string, required) - Message class name, e.g. ZMM_MSG
+- `messages` (array, optional (default: as before)) - Messages to add or change.
+- `transport_request` (string, optional) - Transport request number. Required for transportable packages.
+
+---
+
 <a id="high-level-metadata-extension"></a>
 ### High-Level / Metadata Extension
 
@@ -1546,6 +1568,21 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `program_name` (string, required) - Program name (e.g., Z_TEST_PROGRAM_001). Must follow SAP naming conventions (start with Z or Y).
 - `program_type` (string, optional) - Program type: 'executable' (Report), 'include', 'module_pool', 'function_group', 'class_pool', 'interface_pool'. Default: 'executable'
 - `transport_request` (string, optional) - Transport request. Required for transportable packages.
+
+---
+
+<a id="createprogramvariant-high-level-program"></a>
+#### CreateProgramVariant (High-Level / Program)
+**Description:** [writes; needs the VARIANT_CREATE action in ZMCP_ADT_DISPATCH] Save a selection screen variant (SE38 / SA38) of a 
+
+**Source:** `src/handlers/program/high/handleCreateProgramVariant.ts`
+
+**Parameters:**
+- `description` (string, optional) - Short text (max 30 characters)
+- `overwrite` (boolean, optional) - Replace an existing variant of the same SAP user (default false). Only when the user asked for it.
+- `program_name` (string, required) - Executable program, e.g. ZSD_ORDER_LIST
+- `values` (array, required) - Selection screen values. A parameter has one entry with low; a select-option has one entry per range line.
+- `variant_name` (string, required) - Variant name, at most 14 characters: A-Z, 0-9, _ and -
 
 ---
 
@@ -1873,13 +1910,13 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 
 <a id="updatestructure-high-level-structure"></a>
 #### UpdateStructure (High-Level / Structure)
-**Description:** Update DDL source code of an existing ABAP structure. Locks the structure, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing structures without re-creating metadata.
+**Description:** Update DDL source code of an existing ABAP structure (on ECC: use add_fields / change_fields / remove_fields instead). Locks the structure, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing structures without re-creating metadata.
 
 **Source:** `src/handlers/structure/high/handleUpdateStructure.ts`
 
 **Parameters:**
 - `activate` (boolean, optional) - Activate structure after source update. Default: true.
-- `ddl_code` (string, required) - Complete DDL source code for structure. Example: '@EndUserText.label : \'My Structure\' @AbapCatalog.tableCategory : #TRANSPARENT define structure zz_s_test_001 { client : abap.clnt not null; id : abap.char(10); name : abap.char(255); }'
+- `ddl_code` (string, optional) - Complete DDL source code for structure. Example: '@EndUserText.label : \'My Structure\' @AbapCatalog.tableCategory : #TRANSPARENT define structure zz_s_test_001 { client : abap.clnt not null; id : abap.char(10); name : abap.char(255); }'
 - `structure_name` (string, required) - Structure name (e.g., ZZ_S_TEST_001). Structure must already exist.
 - `transport_request` (string, optional) - Transport request. Optional if the object is local or already in one.
 
@@ -1953,13 +1990,13 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 
 <a id="updatetable-high-level-table"></a>
 #### UpdateTable (High-Level / Table)
-**Description:** Update DDL source code of an existing ABAP table. Locks the table, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing tables without re-creating metadata.
+**Description:** Update DDL source code of an existing ABAP table (on ECC: use add_fields / change_fields / remove_fields instead). Locks the table, uploads new DDL source, and unlocks. Optionally activates after update. Use this to modify existing tables without re-creating metadata.
 
 **Source:** `src/handlers/table/high/handleUpdateTable.ts`
 
 **Parameters:**
 - `activate` (boolean, optional) - Activate table after source update. Default: true.
-- `ddl_code` (string, required) - Complete DDL source code for a TRANSPARENT TABLE. IMPORTANT — use the MANDT data element for the client key ('key mandt : mandt not null'), NOT 'abap.clnt' (that's CDS-view syntax). Standard SAP tables (MARA, T001, VBAK, …) all use MANDT. The annotation block CreateTable seeded must be preserved verbatim: #NOT_EXTENSIBLE enhancement category, #TRANSPARENT tableCategory, #A deliveryClass, #RESTRICTED dataMaintenance. Example: '@EndUserText.label : \'My Table\' @AbapCatalog.enhancement.category : #NOT_EXTENSIBLE @AbapCatalog.tableCategory : #TRANSPARENT @AbapCatalog.deliveryClass : #A @AbapCatalog.dataMaintenance : #RESTRICTED define table ztst_table { key mandt : mandt not null; key id : abap.char(10); name : abap.char(255); }'
+- `ddl_code` (string, optional) - Complete DDL source code for a TRANSPARENT TABLE. IMPORTANT — use the MANDT data element for the client key ('key mandt : mandt not null'), NOT 'abap.clnt' (that's CDS-view syntax). Standard SAP tables (MARA, T001, VBAK, …) all use MANDT. The annotation block CreateTable seeded must be preserved verbatim: #NOT_EXTENSIBLE enhancement category, #TRANSPARENT tableCategory, #A deliveryClass, #RESTRICTED dataMaintenance. Example: '@EndUserText.label : \'My Table\' @AbapCatalog.enhancement.category : #NOT_EXTENSIBLE @AbapCatalog.tableCategory : #TRANSPARENT @AbapCatalog.deliveryClass : #A @AbapCatalog.dataMaintenance : #RESTRICTED define table ztst_table { key mandt : mandt not null; key id : abap.char(10); name : abap.char(255); }'
 - `table_name` (string, required) - Table name (e.g., ZZ_TEST_TABLE_001). Table must already exist.
 - `transport_request` (string, optional) - Transport request. Optional if the object is local or already in one.
 
@@ -2017,7 +2054,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `program_name` (string, required) - Parent program name (e.g., Z_MY_PROGRAM).
 - `text` (string, required) - Text content (max ${MAX_ENTRY_LEN} characters).
 - `text_type` (string, required) - "I"=text symbol (TEXT-xxx), "S"=selection text, "R"=program title, "H"=list heading.
-- `transport_request` (string, optional) - Transport request number.
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -2033,7 +2070,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `language` (string, optional) - Language key. Defaults to SAP logon language.
 - `program_name` (string, required) - Parent program name.
 - `text_type` (string, required) - "I"|"S"|"R"|"H", or "*" to wipe every row in the language.
-- `transport_request` (string, optional) - Transport request number.
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -2076,7 +2113,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `program_name` (string, required) - Parent program name.
 - `text` (string, required) - New text content (max ${MAX_ENTRY_LEN} characters).
 - `text_type` (string, required) - "I"|"S"|"R"|"H" — see GetTextElement.
-- `transport_request` (string, optional) - Transport request number.
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -2092,7 +2129,7 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `program_name` (string, required) - Parent program name.
 - `replace_existing` (boolean, optional) - If true (default), the TPOOL is replaced with the provided entries only. If false, existing rows are preserved and provided rows merge by (type, key).
 - `text_elements` (array, required) - Array of entries. Each: { type: "R"|"I"|"S"|"H", key?: string, text: string }. R ignores key (single-row program title — key defaults to program name). I requires a 3-char key. S requires a parameter / select-option name (max 8 chars). H requires one of "listHeader" or "columnHeader_N".
-- `transport_request` (string, optional) - Transport request number (informational).
+- `transport_request` (string, optional) - Transport request that records the text pool (LIMU REPT) before it is written. Required unless the program is in a local ($) package; the request must be modifiable and hold a task of the SAP user.
 
 ---
 
@@ -2110,6 +2147,21 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 - `owner` (string, optional) - Transport owner (optional, defaults to current user)
 - `target_system` (string, optional) - Target system for transport (optional, e.g., 'PRD', 'QAS'). If not provided or empty, uses 'LOCAL'
 - `transport_type` (string, optional (default: workbench)) - Transport type: 'workbench' (cross-client) or 'customizing' (client-specific)
+
+---
+
+<a id="updatetransport-high-level-transport"></a>
+#### UpdateTransport (High-Level / Transport)
+**Description:** Change one of your own modifiable transport requests on a system whose ADT cannot (BASIS < 7.50): 
+
+**Source:** `src/handlers/transport/high/handleUpdateTransport.ts`
+
+**Parameters:**
+- `add_objects` (array, optional) - Customer objects (Z / Y) to record on the request, at most 50. pgmid defaults to R3TR.
+- `description` (string, optional) - New description (at most 60 characters)
+- `owner` (string, optional) - New owner (SAP user). Applied last: afterwards the request is no longer yours.
+- `target_system` (string, optional) - New target (SID, SID.nnn or /GROUP/). 'LOCAL' or '-' clears it. Left out: unchanged.
+- `transport_request` (string, required) - Request number (not a task), e.g. DEVK900123
 
 ---
 
@@ -2338,4 +2390,4 @@ Note: All provided parameters completely replace existing values. Use GetDomain 
 
 ---
 
-*Last updated: 2026-11-24*
+*Last updated: 2026-12-22*

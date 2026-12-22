@@ -12,6 +12,8 @@
  *   Tool family                                DEV   QA   PRD
  *   Create* / Update* / Delete*                 ✓    ✗    ✗
  *   CreateTransport                             ✓    ✗    ✗   (subset of Create*)
+ *   CreateProgramVariant                        ✓    ✓    ✗   (test input values, no object; SAP
+ *                                                   also refuses a production client)
  *   Patch* / Write* / Activate*                 ✓    ✗    ✗
  *   RunUnitTest                                 ✓    ✓    ✗
  *   RuntimeRunProgramWithProfiling              ✓    ✗    ✗
@@ -86,6 +88,13 @@ const DEV_ONLY_READ_TOOLS: ReadonlySet<string> = new Set(['GetStandardText']);
 /** Tools that are allowed on QA despite being in RUNTIME_EXECUTION_TOOLS. */
 const QA_RUNTIME_ALLOWLIST: ReadonlySet<string> = new Set(['RunUnitTest']);
 
+/**
+ * Mutations allowed on QA: a selection screen variant is test input, no repository object or customizing.
+ */
+const QA_MUTATION_ALLOWLIST: ReadonlySet<string> = new Set([
+  'CreateProgramVariant',
+]);
+
 function isMutation(toolName: string): boolean {
   return MUTATION_PREFIXES.some((p) => toolName.startsWith(p));
 }
@@ -102,6 +111,8 @@ export function checkToolAllowed(toolName: string, tier: Tier): string | null {
       ? `${toolName} changes business data and is blocked on PRD profiles.`
       : null;
   }
+
+  if (tier === 'QA' && QA_MUTATION_ALLOWLIST.has(toolName)) return null;
 
   if (isMutation(toolName)) {
     return `${toolName} mutates SAP objects; only DEV profiles may mutate.`;

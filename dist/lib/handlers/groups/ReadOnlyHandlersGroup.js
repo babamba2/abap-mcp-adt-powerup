@@ -44,6 +44,7 @@ const handleGetTcodeUsage_1 = require("../../../handlers/system/readonly/handleG
 const handleRenderAdobeForm_1 = require("../../../handlers/system/readonly/handleRenderAdobeForm");
 const handleRenderAdobeXdp_1 = require("../../../handlers/system/readonly/handleRenderAdobeXdp");
 const handleRenderSmartForm_1 = require("../../../handlers/system/readonly/handleRenderSmartForm");
+const handleGetRemoteJobLog_1 = require("../../../handlers/system/readonly/handleGetRemoteJobLog");
 const handleGetRemoteTableContents_1 = require("../../../handlers/table/readonly/handleGetRemoteTableContents");
 const handleGetTableContents_1 = require("../../../handlers/table/readonly/handleGetTableContents");
 const handleReadTable_1 = require("../../../handlers/table/readonly/handleReadTable");
@@ -70,6 +71,10 @@ class ReadOnlyHandlersGroup extends BaseHandlerGroup_js_1.BaseHandlerGroup {
             {
                 toolDefinition: handleGetRemoteTableContents_1.TOOL_DEFINITION,
                 handler: (args) => (0, handleGetRemoteTableContents_1.handleGetRemoteTableContents)(this.context, args),
+            },
+            {
+                toolDefinition: handleGetRemoteJobLog_1.TOOL_DEFINITION,
+                handler: (args) => (0, handleGetRemoteJobLog_1.handleGetRemoteJobLog)(this.context, args),
             },
             {
                 toolDefinition: handleGetPackageContents_1.TOOL_DEFINITION,
