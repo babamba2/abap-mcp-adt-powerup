@@ -62,13 +62,13 @@ describe('ctsCreateParams', () => {
 describe('ctsAddObjectParams', () => {
   it('upper-cases, defaults pgmid to R3TR', () => {
     expect(
-      ctsAddObjectParams(' hkdk900001 ', [
+      ctsAddObjectParams(' devk900001 ', [
         { object: 'prog', obj_name: ' zfoo ' },
         { pgmid: 'limu', object: 'reps', obj_name: 'zbar' },
       ]),
     ).toEqual({
       action: 'ADD_OBJECT',
-      request: 'HKDK900001',
+      request: 'DEVK900001',
       objects: [
         { pgmid: 'R3TR', object: 'PROG', obj_name: 'ZFOO' },
         { pgmid: 'LIMU', object: 'REPS', obj_name: 'ZBAR' },
@@ -80,10 +80,10 @@ describe('ctsAddObjectParams', () => {
 describe('ctsChangeParams', () => {
   it('leaves out fields as empty strings and turns LOCAL into "-"', () => {
     expect(
-      ctsChangeParams({ request: 'hkdk900001', description: ' new ' }),
+      ctsChangeParams({ request: 'devk900001', description: ' new ' }),
     ).toEqual({
       action: 'CHANGE',
-      request: 'HKDK900001',
+      request: 'DEVK900001',
       description: 'new',
       target: '',
       owner: '',

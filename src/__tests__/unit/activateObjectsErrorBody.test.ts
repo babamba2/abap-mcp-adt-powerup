@@ -1,7 +1,7 @@
 /**
  * ActivateObjects must surface SAP's response body on HTTP errors.
  * A bare "Request failed with status code 500" hid why activation failed
- * (HKT-DEV 2026-11-19, include + master programs left locked).
+ * (ECC, 2026-11-19, include + master programs left locked).
  */
 import { handleActivateObjects } from '../../handlers/common/high/handleActivateObjects';
 import { activateObjectsLocal } from '../../lib/localGroupActivation';

@@ -17,8 +17,8 @@ const conn = {} as any;
 const row = {
   DATUM: '2026-10-19',
   UZEIT: '22:04:21',
-  AHOST: 'hkderpd1_HKD_10',
-  UNAME: 'GITPP000',
+  AHOST: 'devhost1_DEV_10',
+  UNAME: 'TESTER01',
   MANDT: '300',
   MODNO: '1',
   RUNTIME_ERROR: 'CONVT_NO_NUMBER',
@@ -54,14 +54,14 @@ describe('legacy ST22 dumps (ECC, ADT feed limited to 24 hours)', () => {
     const id = buildDumpId({
       datum: '2026-10-19',
       uzeit: '22:04:21',
-      ahost: 'hkderpd1_HKD_10',
-      uname: 'GITPP000',
+      ahost: 'devhost1_DEV_10',
+      uname: 'TESTER01',
       mandt: '300',
       modno: '1',
     });
     expect(id.slice(0, 14)).toBe('20261019220421');
-    expect(id.slice(14, 46)).toBe('hkderpd1_HKD_10'.padEnd(32));
-    expect(id.slice(46, 58)).toBe('GITPP000'.padEnd(12));
+    expect(id.slice(14, 46)).toBe('devhost1_DEV_10'.padEnd(32));
+    expect(id.slice(46, 58)).toBe('TESTER01'.padEnd(12));
     expect(id.slice(58, 61)).toBe('300');
     expect(id.slice(61)).toBe('1');
   });
@@ -76,13 +76,13 @@ describe('legacy ST22 dumps (ECC, ADT feed limited to 24 hours)', () => {
     expect(dumps[0]).toMatchObject({
       date: '2026-10-19',
       time: '22:04:21',
-      user: 'GITPP000',
+      user: 'TESTER01',
       client: '300',
       runtime_error: 'CONVT_NO_NUMBER',
       program: '/1BCDWB/SAPLSF00001098',
       line: '616',
     });
-    expect(dumps[0].dump_id.startsWith('20261019220421hkderpd1_HKD_10')).toBe(
+    expect(dumps[0].dump_id.startsWith('20261019220421devhost1_DEV_10')).toBe(
       true,
     );
   });
@@ -96,12 +96,12 @@ describe('legacy ST22 dumps (ECC, ADT feed limited to 24 hours)', () => {
     const list = await listLegacyDumps(conn, {
       from: '2026-10-19',
       to: '2026-10-19',
-      user: 'GITPP000',
+      user: 'TESTER01',
     });
     expect(dispatch).toHaveBeenCalledWith(conn, 'DUMP_LIST', {
       date_from: '20261019',
       date_to: '20261019',
-      user: 'GITPP000',
+      user: 'TESTER01',
       max_rows: 200,
     });
     expect(list).toMatchObject({ count: 1, truncated: true });
@@ -131,7 +131,7 @@ describe('legacy ST22 dumps (ECC, ADT feed limited to 24 hours)', () => {
   });
 
   it('explains a 404 single-dump read on ECC only', async () => {
-    const id = '20261019220421hkderpd1_HKD_10';
+    const id = '20261019220421devhost1_DEV_10';
     const ok = await getDumpWithFallback(
       conn,
       () => Promise.resolve({ status: 200 }),

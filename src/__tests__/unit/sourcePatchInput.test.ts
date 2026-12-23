@@ -967,7 +967,7 @@ describe('source_patches — a failed patched call never leaves its source behin
     expect(store.include).toEqual({ active: 'FORM a.\nENDFORM.\n' });
   });
 
-  it('ECC: ?version=inactive returns the active text when none exists → undo still activates (HKT-DEV live 2026-11-24)', async () => {
+  it('ECC: ?version=inactive returns the active text when none exists → undo still activates (ECC live 2026-11-24)', async () => {
     const src = 'FORM a.\nENDFORM.\n';
     store.include = {
       active: src,
@@ -1237,7 +1237,7 @@ describe('source_patches — a failed patched call never leaves its source behin
     );
   });
 
-  it('undo succeeded → the handler\'s "staged as inactive" advice is dropped (HKT-DEV live 2026-11-24)', async () => {
+  it('undo succeeded → the handler\'s "staged as inactive" advice is dropped (ECC live 2026-11-24)', async () => {
     store.include = { active: 'FORM a.\nENDFORM.\n' };
     const invoke = jest.fn(async (a: any) => {
       store.include = { ...store.include, inactive: a.source_code };

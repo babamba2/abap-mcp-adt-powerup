@@ -218,7 +218,7 @@ function tryParseJson(str, fallback) {
 /**
  * Longest function-import URL sent as a plain POST. Gateway V2 takes
  * FunctionImport parameters only from the query string, and the ICM drops
- * request lines past ~8.5 KB (HKT-DEV ECC 7.40, 2026-11-25: 8,422 chars OK,
+ * request lines past ~8.5 KB (ECC 7.40, 2026-11-25: 8,422 chars OK,
  * 9,196 chars → connection terminated). Longer calls go through $batch,
  * where the same request line travels in the body (200 KB verified).
  * Override with SAP_RFC_ODATA_MAX_URL_LEN.

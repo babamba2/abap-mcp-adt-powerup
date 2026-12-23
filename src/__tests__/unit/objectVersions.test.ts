@@ -24,7 +24,7 @@ const FEED = `<?xml version="1.0" encoding="utf-8"?>
     <atom:author><atom:name>DEVUSER</atom:name></atom:author>
     <atom:content src="${BASE}/20261123101007/00000/content" type="text/plain"/>
     <atom:id>00000</atom:id>
-    <atom:link href="/sap/bc/adt/cts/transportrequests/HKDK900002" rel="http://www.sap.com/adt/relations/transport/request" adtcore:name="HKDK900002" adtcore:type="RQRQ"/>
+    <atom:link href="/sap/bc/adt/cts/transportrequests/DEVK900002" rel="http://www.sap.com/adt/relations/transport/request" adtcore:name="DEVK900002" adtcore:type="RQRQ"/>
     <atom:title>Fix rounding</atom:title>
     <atom:updated>2026-11-23T10:10:07Z</atom:updated>
   </atom:entry>
@@ -106,7 +106,7 @@ describe('object versions — library', () => {
       version: '00000',
       date: '2026-11-23T10:10:07Z',
       author: 'DEVUSER',
-      transport: 'HKDK900002',
+      transport: 'DEVK900002',
       title: 'Fix rounding',
       content_uri: `${BASE}/20261123101007/00000/content`,
     });
@@ -275,7 +275,7 @@ describe('GetObjectVersions', () => {
       truncated: false,
       feed_uri: BASE,
     });
-    expect(out.versions[0].transport).toBe('HKDK900002');
+    expect(out.versions[0].transport).toBe('DEVK900002');
     const req = conn.makeAdtRequest.mock.calls[0][0];
     expect(req).toMatchObject({ url: BASE, method: 'GET' });
     expect(req.headers.Accept).toMatch(/atom\+xml/);
@@ -293,14 +293,14 @@ describe('GetObjectVersions', () => {
         rows: [
           {
             VERSNO: '1',
-            KORRNUM: 'HKDK9A1ITM',
+            KORRNUM: 'DEVK9A0001',
             AUTHOR: 'OLDUSER',
             DATUM: '2023-06-08',
             ZEIT: '10:12:16',
           },
           {
             VERSNO: '0',
-            KORRNUM: 'HKDK9A2PQR',
+            KORRNUM: 'DEVK9A0002',
             AUTHOR: 'DEVUSER',
             DATUM: '2026-11-23',
             ZEIT: '10:10:07',
@@ -317,7 +317,7 @@ describe('GetObjectVersions', () => {
     expect(out.source).toBe('vrsd');
     expect(out.versions.map((v: any) => v.version)).toEqual(['00000', '00001']); // newest first
     expect(out.versions[0]).toMatchObject({
-      transport: 'HKDK9A2PQR',
+      transport: 'DEVK9A0002',
       content_uri: '',
     });
     expect(out.note).toMatch(/VRSD/);
