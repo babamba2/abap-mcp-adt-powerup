@@ -2,6 +2,7 @@ import { getSystemInformation } from '@babamba2/mcp-abap-adt-clients';
 import type { IAbapConnection } from '@babamba2/mcp-abap-adt-interfaces';
 import { isAdtAllowed } from './adtBlock';
 import { registerConnectionResetHook } from './connectionEvents';
+import type { SapEnvironment } from './handlers/interfaces';
 
 export interface IAdtSystemContext {
   masterSystem?: string;
@@ -13,6 +14,20 @@ export interface IAdtSystemContext {
 // Singleton cache is sufficient: one MCP session always maps to one SAP system.
 // For HTTP/SSE the cache is reset before each request as a safety measure.
 let cached: IAdtSystemContext | undefined;
+
+/**
+ * Resolve the deployment type that decides which tools are registered.
+ *
+ * @param value raw system type, normally SAP_SYSTEM_TYPE
+ * @returns `cloud` or `legacy` only when set explicitly; `onprem` when the
+ *   value is missing or unknown, because cloud systems are not supported.
+ */
+export function resolveSapEnvironment(
+  value: string | undefined = process.env.SAP_SYSTEM_TYPE,
+): SapEnvironment {
+  const type = value?.trim().toLowerCase();
+  return type === 'cloud' || type === 'legacy' ? type : 'onprem';
+}
 
 /**
  * Detect whether the connected system is legacy (BASIS < 7.50 / pre-S/4HANA).
@@ -58,7 +73,7 @@ export async function resolveSystemContext(
 
   if (cached) return cached;
 
-  // Detect legacy from SAP_SYSTEM_TYPE (default: cloud → not legacy)
+  // Detect legacy from SAP_SYSTEM_TYPE (default: onprem → not legacy)
   const isLegacy = detectLegacy();
 
   // Priority 2: env vars (on-prem or explicitly configured)

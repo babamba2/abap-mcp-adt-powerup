@@ -71,7 +71,7 @@ Claude Code, Cline, Cursor, Windsurf 등 MCP 호환 클라이언트에서 ABAP �
 
 **클라우드 시스템은 지원 범위에서 제외했습니다.** 클라우드 관련 옵션(`SAP_SYSTEM_TYPE=cloud`, 서비스 키, `--auth-broker`)은 코드에 남아 있지만 지원하지 않습니다.
 
-**`SAP_SYSTEM_TYPE=onprem`을 반드시 설정하세요.** 설정하지 않으면 서버가 아직 `cloud`로 동작해 Program 같은 온프레미스 전용 툴이 보이지 않습니다.
+**`SAP_SYSTEM_TYPE`의 기본값은 `onprem`입니다.** 4.19.0까지는 설정하지 않으면 `cloud`로 동작해 Program 같은 온프레미스 전용 툴이 보이지 않으므로 `SAP_SYSTEM_TYPE=onprem`을 설정하세요.
 
 ---
 
@@ -179,8 +179,8 @@ SAP_URL=https://your-abap-system.com
 SAP_CLIENT=100
 SAP_LANGUAGE=en
 
-# 시스템 유형: onprem / legacy. 반드시 설정: 비워 두면 지원하지 않는
-# 'cloud'로 동작해 온프레미스 전용 툴이 보이지 않음
+# 시스템 유형: onprem(기본값) / legacy. 'cloud'는 지원하지 않으며
+# 온프레미스 전용 툴이 보이지 않음
 SAP_SYSTEM_TYPE=onprem
 
 # TLS: 자체 서명 인증서 허용 (개발용)
@@ -531,7 +531,7 @@ SAP_RESPONSIBLE=your_username
 
 ### 툴 목록에 Program 관련 툴이 없음
 
-`SAP_SYSTEM_TYPE`이 설정되지 않았을 가능성이 큽니다. 이 경우 서버가 `cloud`로 동작해 온프레미스 전용 툴을 숨깁니다. `SAP_SYSTEM_TYPE=onprem`을 설정하세요.
+`SAP_SYSTEM_TYPE`이 `cloud`일 가능성이 큽니다. 이 값은 온프레미스 전용 툴을 숨깁니다. `SAP_SYSTEM_TYPE=onprem`을 설정하세요. 4.19.0까지는 설정하지 않아도 이렇게 동작합니다.
 
 ---
 

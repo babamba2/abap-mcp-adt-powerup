@@ -36,7 +36,7 @@ You can also provide credentials via `.env`:
 - By destination: `--env <destination>` (resolved to sessions `<destination>.env`)
 - Or explicitly: `--env-path /path/to/.env`
 
-**Important:** Always add `SAP_SYSTEM_TYPE=onprem` to your `.env` file. When it is not set, the server falls back to `cloud`, which is not supported and hides on-premise-only tools (e.g., Programs).
+**Note:** `SAP_SYSTEM_TYPE` defaults to `onprem`. Versions up to 4.19.0 fall back to `cloud`, which is not supported and hides on-premise-only tools (e.g., Programs); add `SAP_SYSTEM_TYPE=onprem` to your `.env` file there.
 
 **.env comments rule:** only full-line comments are supported (lines that start with `#`).  
 Inline comments are not parsed, so keep comments on separate lines.

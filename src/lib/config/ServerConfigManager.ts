@@ -253,9 +253,9 @@ AUTHENTICATION:
   --env-path=<path|file>           Explicit .env file path (or relative file name)
   --mcp=<destination>              Default MCP destination name (for auth-broker mode)
                                    Example: --mcp=TRIAL
-  --system-type=<type>             SAP system type: cloud (default) | onprem | legacy
+  --system-type=<type>             SAP system type: onprem (default) | legacy | cloud
                                    Controls which tools are available
-                                   Set to 'onprem' for on-premise systems (enables Programs etc.)
+                                   'cloud' is not supported (hides Programs etc.)
                                    Alternative: SAP_SYSTEM_TYPE env var in .env
   --auth-broker-path=<path>        Custom path for auth-broker storage
                                    Example: --auth-broker-path=~/prj/tmp/

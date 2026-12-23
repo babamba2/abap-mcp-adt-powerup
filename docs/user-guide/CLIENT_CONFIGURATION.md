@@ -515,13 +515,13 @@ The `SAP_SYSTEM_TYPE` environment variable controls which tools are available an
 
 | Value | Description | Default |
 |-------|-------------|---------|
-| `onprem` | On-premise systems (BASIS ≥ 7.50) | No |
+| `onprem` | On-premise systems (BASIS ≥ 7.50) | Yes |
 | `legacy` | Legacy on-premise systems (BASIS < 7.50) | No |
-| `cloud` | Cloud systems — **not supported** | Yes (built-in fallback) |
+| `cloud` | Cloud systems — **not supported** | No |
 
 **Why this matters:** Different SAP environments support different ADT endpoints. For example, Programs are only available on `onprem` and `legacy` systems. The server uses `SAP_SYSTEM_TYPE` to filter tools accordingly.
 
-**Always set `SAP_SYSTEM_TYPE=onprem`.** When it is not set, the server still falls back to `cloud`, which hides on-premise-only tools (e.g., Programs).
+**Default is `onprem`.** Versions up to 4.19.0 fall back to `cloud`, which hides on-premise-only tools (e.g., Programs); set `SAP_SYSTEM_TYPE=onprem` there.
 
 You can also set this via CLI: `--system-type=onprem`
 

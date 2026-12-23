@@ -5,7 +5,8 @@
 ## [Unreleased]
 
 ### Changed
-- **Documentation: cloud systems are not supported.** SAP BTP ABAP Environment and S/4HANA Cloud Public Edition are excluded from the supported scope; the README and guides no longer describe them as supported. No code change: `SAP_SYSTEM_TYPE` still falls back to `cloud` when it is not set, so set `SAP_SYSTEM_TYPE=onprem`.
+- **Documentation: cloud systems are not supported.** SAP BTP ABAP Environment and S/4HANA Cloud Public Edition are excluded from the supported scope; the README and guides no longer describe them as supported.
+- **`SAP_SYSTEM_TYPE` defaults to `onprem`** (was `cloud`). **Changed behaviour:** when it is not set, or has an unknown value, on-premise-only tools such as Programs are now registered. No tool is cloud-only, so none disappears. Set `SAP_SYSTEM_TYPE=cloud` to keep the old tool list.
 
 ## [4.19.0] - 2026-12-22
 

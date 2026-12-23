@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.resolveSapEnvironment = resolveSapEnvironment;
 exports.resolveSystemContext = resolveSystemContext;
 exports.getSystemContext = getSystemContext;
 exports.resetSystemContextCache = resetSystemContextCache;
@@ -9,6 +10,17 @@ const connectionEvents_1 = require("./connectionEvents");
 // Singleton cache is sufficient: one MCP session always maps to one SAP system.
 // For HTTP/SSE the cache is reset before each request as a safety measure.
 let cached;
+/**
+ * Resolve the deployment type that decides which tools are registered.
+ *
+ * @param value raw system type, normally SAP_SYSTEM_TYPE
+ * @returns `cloud` or `legacy` only when set explicitly; `onprem` when the
+ *   value is missing or unknown, because cloud systems are not supported.
+ */
+function resolveSapEnvironment(value = process.env.SAP_SYSTEM_TYPE) {
+    const type = value?.trim().toLowerCase();
+    return type === 'cloud' || type === 'legacy' ? type : 'onprem';
+}
 /**
  * Detect whether the connected system is legacy (BASIS < 7.50 / pre-S/4HANA).
  *
@@ -51,7 +63,7 @@ async function resolveSystemContext(connection, overrides) {
     }
     if (cached)
         return cached;
-    // Detect legacy from SAP_SYSTEM_TYPE (default: cloud → not legacy)
+    // Detect legacy from SAP_SYSTEM_TYPE (default: onprem → not legacy)
     const isLegacy = detectLegacy();
     // Priority 2: env vars (on-prem or explicitly configured)
     const masterSystem = process.env.SAP_MASTER_SYSTEM;

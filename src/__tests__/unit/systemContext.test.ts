@@ -1,6 +1,7 @@
 import {
   getSystemContext,
   resetSystemContextCache,
+  resolveSapEnvironment,
   resolveSystemContext,
 } from '../../lib/systemContext';
 
@@ -136,7 +137,7 @@ describe('resolveSystemContext', () => {
     expect(result.masterSystem).toBe('OVERRIDE');
   });
 
-  it('should detect cloud system as not legacy (default)', async () => {
+  it('should not detect legacy when SAP_SYSTEM_TYPE is not set', async () => {
     process.env.SAP_MASTER_SYSTEM = 'SYS';
 
     const result = await resolveSystemContext(mockConnection);
@@ -173,5 +174,21 @@ describe('resolveSystemContext', () => {
     await resolveSystemContext(mockConnection);
 
     expect(getSystemContext().isLegacy).toBe(true);
+  });
+
+  it('should resolve the environment to onprem when SAP_SYSTEM_TYPE is not set', () => {
+    expect(resolveSapEnvironment()).toBe('onprem');
+  });
+
+  it.each([
+    ['', 'onprem'],
+    ['unknown', 'onprem'],
+    ['onprem', 'onprem'],
+    [' Cloud ', 'cloud'],
+    ['LEGACY', 'legacy'],
+  ])('should resolve SAP_SYSTEM_TYPE=%j to %s', (value, expected) => {
+    process.env.SAP_SYSTEM_TYPE = value;
+
+    expect(resolveSapEnvironment()).toBe(expected);
   });
 });

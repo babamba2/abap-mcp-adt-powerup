@@ -8,10 +8,7 @@ import {
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { HandlerContext } from '../handlers/interfaces.js';
 import { rfcConnectionTypeFromEnv } from '../lib/connectionType.js';
-import type {
-  IHandlersRegistry,
-  SapEnvironment,
-} from '../lib/handlers/interfaces.js';
+import type { IHandlersRegistry } from '../lib/handlers/interfaces.js';
 import {
   isToolInProfile,
   resolveToolProfile,
@@ -33,6 +30,7 @@ import {
 } from '../lib/sourcePatchInput.js';
 import {
   resetSystemContextCache,
+  resolveSapEnvironment,
   resolveSystemContext,
 } from '../lib/systemContext.js';
 import { registerAuthBroker } from '../lib/utils.js';
@@ -574,16 +572,10 @@ export abstract class BaseMcpServer extends McpServer {
           // Skip tools not available in the current SAP environment
           const availableIn = entry.toolDefinition.available_in;
           if (availableIn && availableIn.length > 0) {
-            const envType = process.env.SAP_SYSTEM_TYPE?.toLowerCase();
-            const currentEnv: SapEnvironment =
-              envType === 'legacy'
-                ? 'legacy'
-                : envType === 'onprem'
-                  ? 'onprem'
-                  : 'cloud';
+            const currentEnv = resolveSapEnvironment();
             if (!availableIn.includes(currentEnv)) {
               this.logger.debug(
-                `[BaseMcpServer] Skipping tool ${entry.toolDefinition.name}: available_in=${JSON.stringify(availableIn)}, currentEnv=${currentEnv}, SAP_SYSTEM_TYPE=${envType || '(not set, default: cloud)'}`,
+                `[BaseMcpServer] Skipping tool ${entry.toolDefinition.name}: available_in=${JSON.stringify(availableIn)}, currentEnv=${currentEnv}, SAP_SYSTEM_TYPE=${process.env.SAP_SYSTEM_TYPE || '(not set, default: onprem)'}`,
               );
               continue;
             }
