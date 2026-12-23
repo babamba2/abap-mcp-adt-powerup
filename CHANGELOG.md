@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Fixed
+- **`CreateFunctionGroup` reported success for a group that was not created** (#2). After a "Kerberos library not loaded" or "Business partner" error the group is read back now: a missing group is an error, and an existing one is reported with `activated: false`.
+
+### Removed
+- **`abap/zmcp_adt_dispatch.abap`** (#6): an outdated copy that does not activate on S/4HANA and lacks the actions this server calls. The maintained sources are in the sc4sap repository (`abap/zmcp_adt_dispatch.abap`, on ECC `abap/zmcp_adt_dispatch_ecc.abap`); `abap/README.md` links them.
+
 ## [4.19.0] - 2026-12-22
 
 ### Added
