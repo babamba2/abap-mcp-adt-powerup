@@ -52,8 +52,8 @@ Quick configuration files for connecting Cline to MCP ABAP ADT server.
 - ✅ Multiple clients can connect
 - ✅ Server stays running
 
-**Service Key Configuration**:
-Use `cline-http-service-key-npx-config.json` for destination-based authentication:
+**Service Key Configuration (not supported)**:
+Service keys are for cloud systems, which are excluded from the supported scope. For on-premise systems, use the [`.env` template](#env-file-template) below. `cline-http-service-key-npx-config.json` is kept only as a reference:
 
 1. **Create service key** (Unix):
    ```bash
@@ -176,6 +176,7 @@ Create `.env` file with your SAP credentials:
 ```env
 SAP_URL=https://your-sap-system.com
 SAP_CLIENT=100
+SAP_SYSTEM_TYPE=onprem
 SAP_USERNAME=your-username
 SAP_PASSWORD=your-password
 ```

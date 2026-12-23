@@ -23,7 +23,9 @@ All platforms require:
 - **Node.js** 18 or later
 - **npm** (comes with Node.js)
 - **Git**
-- Access to SAP ABAP system (on-premise or BTP)
+- Access to an on-premise SAP ABAP system
+
+> **Cloud systems are not supported.** SAP BTP ABAP Environment and S/4HANA Cloud Public Edition are excluded from the supported scope. The service-key and auth-broker options in this guide still exist in the code but are not supported; use a `.env` file with basic authentication.
 
 ## � Installation Methods
 
@@ -70,21 +72,11 @@ cd ~/my-project
 cat > .env << EOF
 SAP_URL=https://your-sap-system.com
 SAP_CLIENT=100
+SAP_SYSTEM_TYPE=onprem
 SAP_AUTH_TYPE=basic
 SAP_USERNAME=your-username
 SAP_PASSWORD=your-password
 EOF
-```
-
-For JWT authentication (SAP BTP) with service key:
-```bash
-# Install the connection package globally (one-time setup)
-npm install -g @mcp-abap-adt/connection
-
-# Generate .env file from service key JSON
-mcp-auth auth -k path/to/service-key.json
-
-# This automatically creates/updates .env file with JWT tokens
 ```
 
 **Run the server:**
@@ -311,12 +303,12 @@ npx mcp-abap-adt --transport=http --port 3000
 
 The server supports two authentication methods:
 
-1. **Service Keys (Auth-Broker)** - Recommended for multi-destination scenarios
-2. **.env File** - Traditional single-configuration approach
+1. **Service Keys (Auth-Broker)** - Used for cloud systems, **not supported**
+2. **.env File** - Use this for on-premise systems
 
-##### Option 1: Service Keys (Auth-Broker) - Default
+##### Option 1: Service Keys (Auth-Broker) - Not supported
 
-By default, the server uses auth-broker (service keys) for authentication. This is the recommended approach when working with multiple destinations.
+When no `.env` file is found, the server falls back to auth-broker (service keys). For on-premise systems, use Option 2.
 
 **Setup:**
 ```bash
@@ -364,8 +356,10 @@ After installation, create a `.env` file with your SAP connection details:
 cat > .env << 'EOF'
 SAP_URL=https://your-sap-system.com
 SAP_CLIENT=100
-SAP_AUTH_TYPE=jwt
-SAP_JWT_TOKEN=your-jwt-token
+SAP_SYSTEM_TYPE=onprem
+SAP_AUTH_TYPE=basic
+SAP_USERNAME=your-username
+SAP_PASSWORD=your-password
 EOF
 ```
 

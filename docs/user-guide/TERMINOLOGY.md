@@ -14,7 +14,7 @@ Use it with `--mcp=TRIAL` or the `x-mcp-destination` header.
 
 ## Service Key
 
-A JSON file downloaded from SAP BTP (XSUAA credentials). The filename becomes the destination name. The server reads it to obtain service URL and OAuth details.
+A JSON file with XSUAA credentials for a cloud system. The filename becomes the destination name. The server reads it to obtain service URL and OAuth details. Cloud systems are **not supported**, so on-premise setups do not need a service key.
 
 ## Auth Broker
 

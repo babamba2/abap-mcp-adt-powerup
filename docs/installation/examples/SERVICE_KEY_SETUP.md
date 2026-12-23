@@ -1,6 +1,8 @@
 <!-- Fork of https://github.com/fr0ster/mcp-abap-adt — original project by fr0ster -->
 
-# Service Key Setup for Cline
+# Service Key Setup for Cline (not supported)
+
+> **Not supported.** Service keys are used to connect to SAP BTP ABAP Environment, and cloud systems are excluded from the supported scope. This page is kept only as a reference for options that still exist in the code. For on-premise systems, see the [Authentication Guide](../../user-guide/AUTHENTICATION.md).
 
 ## Quick Setup Guide
 

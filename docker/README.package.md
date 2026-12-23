@@ -2,6 +2,8 @@
 
 This deployment option uses a pre-built npm package tarball instead of building from source.
 
+> **Cloud systems are not supported.** Service keys connect to SAP BTP ABAP Environment, which is excluded from the supported scope. For on-premise systems, see the note at the top of the [Docker Deployment Guide](../docs/deployment/DOCKER.md).
+
 ## Preparing the Package
 
 ### Create Package with npm pack

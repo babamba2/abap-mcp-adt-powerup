@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **Documentation: cloud systems are not supported.** SAP BTP ABAP Environment and S/4HANA Cloud Public Edition are excluded from the supported scope; the README and guides no longer describe them as supported. No code change: `SAP_SYSTEM_TYPE` still falls back to `cloud` when it is not set, so set `SAP_SYSTEM_TYPE=onprem`.
+
 ## [4.19.0] - 2026-12-22
 
 ### Added
