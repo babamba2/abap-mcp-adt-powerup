@@ -227,18 +227,30 @@ async function handleCreateFunctionGroup(context, args) {
                     errorData.includes('Business partner') ||
                     detailedError.includes('Kerberos library not loaded') ||
                     detailedError.includes('Business partner')) {
-                    logger?.warn(`Function group creation returned known SAP error, but object may have been created: ${functionGroupName}`);
-                    // Check if object was actually created by trying to get it
-                    // For now, we'll assume it was created and return success
-                    // This is a known issue with FunctionGroup creation in SAP
+                    logger?.warn(`Function group creation returned known SAP error, checking whether the object exists: ${functionGroupName}`);
+                    // SAP can answer with these errors and still create the group, so
+                    // success is reported only when the group can be read back.
+                    let exists = false;
+                    try {
+                        exists = !!(await (0, clients_1.createAdtClient)(connection)
+                            .getFunctionGroup()
+                            .read({ functionGroupName }));
+                    }
+                    catch (readError) {
+                        logger?.warn(`Could not read back function group ${functionGroupName}: ${readError?.message || readError}`);
+                    }
+                    if (!exists) {
+                        return (0, utils_1.return_error)(new Error(`Function group ${functionGroupName} was not created. ${detailedError}`));
+                    }
                     return (0, utils_1.return_response)({
                         data: JSON.stringify({
                             success: true,
                             function_group_name: functionGroupName,
                             package_name: typedArgs.package_name,
                             transport_request: typedArgs.transport_request || 'local',
-                            activated: typedArgs.activate !== false,
-                            message: `Function group ${functionGroupName} may have been created successfully (SAP returned error but object exists)`,
+                            // The error stopped the flow before activation was confirmed.
+                            activated: false,
+                            message: `Function group ${functionGroupName} exists, but SAP returned an error and activation is not confirmed. ${detailedError}`,
                         }),
                     });
                 }

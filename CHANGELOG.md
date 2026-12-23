@@ -7,6 +7,15 @@
 ### Changed
 - **Documentation: cloud systems are not supported.** SAP BTP ABAP Environment and S/4HANA Cloud Public Edition are excluded from the supported scope; the README and guides no longer describe them as supported. No code change: `SAP_SYSTEM_TYPE` still falls back to `cloud` when it is not set, so set `SAP_SYSTEM_TYPE=onprem`.
 
+### Fixed
+- **`CreateFunctionGroup` reported success for a group that was not created** (#2). After a "Kerberos library not loaded" or "Business partner" error the group is read back now: a missing group is an error, and an existing one is reported with `activated: false`.
+- **`Update*` failed with "Resource … is not locked (invalid lock handle)"** (#5). The request that saves the source left without the stateful session header, so on systems that handle it as stateless SAP closed the session and dropped the lock. The connection now stays stateful from LOCK to UNLOCK for every tool that locks through the client library, and for `CreateInclude`, `UpdateInclude` and `DeleteInclude`. Reproduced and checked on S/4HANA by forcing stateless requests; the reporter's release (755) was not available.
+- **`UpdateTable` / `UpdateStructure` answered faulty DDL only with `SBD_MESSAGES/007`** ("Can't save due to errors in source") (#4). The check before the save looked at the stored version instead of the new DDL. It checks the new DDL now and names the errors. With `activate: false` the DDL is still sent, and the errors are named if SAP refuses it.
+- **`UpdateTable` / `UpdateStructure` reported `activated: true` for a cancelled activation.** That is an error now, with SAP's messages; the source stays saved as the inactive version.
+
+### Removed
+- **`abap/zmcp_adt_dispatch.abap`** (#6): an outdated copy that does not activate on S/4HANA and lacks the actions this server calls. The maintained sources are in the sc4sap repository (`abap/zmcp_adt_dispatch.abap`, on ECC `abap/zmcp_adt_dispatch_ecc.abap`); `abap/README.md` links them.
+
 ## [4.19.0] - 2026-12-22
 
 ### Added

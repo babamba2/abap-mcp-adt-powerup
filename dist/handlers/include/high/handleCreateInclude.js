@@ -16,6 +16,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleCreateInclude = handleCreateInclude;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const lockSession_1 = require("../../../lib/lockSession");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const utils_1 = require("../../../lib/utils");
 const CT_INCLUDE = 'application/vnd.sap.adt.programs.includes.v2+xml, application/vnd.sap.adt.programs.includes+xml';
@@ -291,6 +292,7 @@ async function writeIncludeSourceInline(connection, includeName, sourceCode, tra
 }
 async function handleCreateInclude(context, params) {
     const { connection, logger } = context;
+    (0, lockSession_1.holdSessionWhileLocked)(connection);
     const args = params;
     if (!args.include_name || !args.main_program || !args.package_name) {
         return (0, utils_1.return_error)(new Error('Missing required parameters: include_name, main_program, and package_name'));

@@ -5,6 +5,7 @@ import type {
 } from '@babamba2/mcp-abap-adt-interfaces';
 import type { AbapConnection } from '@babamba2/mcp-abap-connection';
 import { registerConnectionResetHook } from './connectionEvents';
+import { holdSessionWhileLocked } from './lockSession';
 import { getSystemContext } from './systemContext';
 import { getManagedConnection } from './utils';
 
@@ -20,6 +21,7 @@ export function createAdtClient(
     ctx.masterSystem || ctx.responsible
       ? { masterSystem: ctx.masterSystem, responsible: ctx.responsible }
       : undefined;
+  holdSessionWhileLocked(connection);
   if (ctx.isLegacy) {
     return new AdtClientLegacy(connection, logger, options);
   }
