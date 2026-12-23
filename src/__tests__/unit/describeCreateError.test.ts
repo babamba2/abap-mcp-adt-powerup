@@ -13,9 +13,9 @@ function axiosError(status: number, data: unknown, headers = {}) {
 describe('describeCreateError', () => {
   it('returns the ADT exception message with step and status', () => {
     const xml =
-      '<?xml version="1.0" encoding="utf-8"?><exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework"><message lang="EN">You are not authorized to create objects in package ZSD000</message></exc:exception>';
+      '<?xml version="1.0" encoding="utf-8"?><exc:exception xmlns:exc="http://www.sap.com/abapxml/types/communicationframework"><message lang="EN">You are not authorized to create objects in package ZPKG01</message></exc:exception>';
     expect(describeCreateError(axiosError(403, xml), 'create')).toBe(
-      '[create] HTTP 403: SAP Error: You are not authorized to create objects in package ZSD000',
+      '[create] HTTP 403: SAP Error: You are not authorized to create objects in package ZPKG01',
     );
   });
 
