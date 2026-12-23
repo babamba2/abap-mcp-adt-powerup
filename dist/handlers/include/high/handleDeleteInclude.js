@@ -13,6 +13,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleDeleteInclude = handleDeleteInclude;
 const fast_xml_parser_1 = require("fast-xml-parser");
+const lockSession_1 = require("../../../lib/lockSession");
 const utils_1 = require("../../../lib/utils");
 const ACCEPT_LOCK = 'application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result;q=0.8, application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result2;q=0.9';
 exports.TOOL_DEFINITION = {
@@ -164,6 +165,7 @@ async function removeFromMainProgram(connection, mainProgram, includeName, trans
 }
 async function handleDeleteInclude(context, params) {
     const { connection, logger } = context;
+    (0, lockSession_1.holdSessionWhileLocked)(connection);
     const args = params;
     if (!args.include_name) {
         return (0, utils_1.return_error)(new Error('include_name is required'));

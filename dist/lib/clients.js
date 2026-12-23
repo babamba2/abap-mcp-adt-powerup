@@ -5,6 +5,7 @@ exports.getAdtClient = getAdtClient;
 exports.resetClientCache = resetClientCache;
 const mcp_abap_adt_clients_1 = require("@babamba2/mcp-abap-adt-clients");
 const connectionEvents_1 = require("./connectionEvents");
+const lockSession_1 = require("./lockSession");
 const systemContext_1 = require("./systemContext");
 const utils_1 = require("./utils");
 let adtClient;
@@ -14,6 +15,7 @@ function createAdtClient(connection, logger) {
     const options = ctx.masterSystem || ctx.responsible
         ? { masterSystem: ctx.masterSystem, responsible: ctx.responsible }
         : undefined;
+    (0, lockSession_1.holdSessionWhileLocked)(connection);
     if (ctx.isLegacy) {
         return new mcp_abap_adt_clients_1.AdtClientLegacy(connection, logger, options);
     }

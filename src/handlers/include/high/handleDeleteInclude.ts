@@ -12,6 +12,7 @@
 import type { IAbapConnection } from '@babamba2/mcp-abap-adt-interfaces';
 import { XMLParser } from 'fast-xml-parser';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { holdSessionWhileLocked } from '../../../lib/lockSession';
 import {
   type AxiosResponse,
   encodeSapObjectName,
@@ -261,6 +262,7 @@ export async function handleDeleteInclude(
   params: any,
 ) {
   const { connection, logger } = context;
+  holdSessionWhileLocked(connection);
   const args: DeleteIncludeArgs = params;
 
   if (!args.include_name) {
