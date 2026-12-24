@@ -2,12 +2,14 @@
 
 This guide explains how to deploy MCP ABAP ADT Server using Docker with the current AuthBroker + destination-based architecture.
 
-## Quick Start
+> **Cloud systems are not supported.** The service-key setup in this guide connects to SAP BTP ABAP Environment, which is excluded from the supported scope. For on-premise systems, use `docker/docker-compose.headerless.yml`: it needs no service key, and each client sends the SAP connection in `x-sap-*` headers with basic authentication. Add `SAP_SYSTEM_TYPE=onprem` to its `environment` list, otherwise on-premise-only tools are hidden.
+
+## Quick Start (service key, not supported)
 
 ### Prerequisites
 
 - Docker and Docker Compose installed
-- SAP BTP ABAP Environment service key
+- A service key
 
 ### Two Deployment Options
 
@@ -31,7 +33,7 @@ This guide explains how to deploy MCP ABAP ADT Server using Docker with the curr
 2. **Create service keys directory and add your service key**:
    ```bash
    mkdir -p service-keys
-   # Add your service key file (get from SAP BTP)
+   # Add your service key file
    cp /path/to/your-key.json service-keys/trial.json
    ```
 

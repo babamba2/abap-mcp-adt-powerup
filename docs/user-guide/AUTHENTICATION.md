@@ -1,8 +1,10 @@
 # Authentication & Destinations
 
-The server supports multiple auth flows. The primary (and recommended) model is **destination-based authentication** using service keys.
+For on-premise systems, use basic authentication through [`.env`](#env-authentication) or [HTTP headers](#httpsse-headers).
 
-## Destinations
+> **Cloud systems are not supported.** SAP BTP ABAP Environment and S/4HANA Cloud Public Edition are excluded from the supported scope. The service-key options described below (destinations, `--mcp`, `--auth-broker`) still exist in the code but are not supported.
+
+## Destinations (service keys, not supported)
 
 A **destination** is simply the **filename** of a service key stored in the service-keys directory.
 
@@ -34,14 +36,12 @@ You can also provide credentials via `.env`:
 - By destination: `--env <destination>` (resolved to sessions `<destination>.env`)
 - Or explicitly: `--env-path /path/to/.env`
 
-This is useful for quick local testing or when you do not want to store service keys.
-
-**Important:** For on-premise systems, add `SAP_SYSTEM_TYPE=onprem` to your `.env` file to enable on-premise-only tools (e.g., Programs). The default is `cloud`.
+**Important:** Always add `SAP_SYSTEM_TYPE=onprem` to your `.env` file. When it is not set, the server falls back to `cloud`, which is not supported and hides on-premise-only tools (e.g., Programs).
 
 **.env comments rule:** only full-line comments are supported (lines that start with `#`).  
 Inline comments are not parsed, so keep comments on separate lines.
 
-### Generate .env from Service Key
+### Generate .env from Service Key (not supported)
 
 ```bash
 npm install -g @mcp-abap-adt/connection
@@ -49,8 +49,6 @@ mcp-auth auth -k path/to/service-key.json
 ```
 
 This writes JWT details to `.env`.
-
-**Claude recommendation:** for Claude, prefer service keys in `service-keys` and use `--mcp=<destination>` instead of manual tokens.
 
 If browser-based OAuth callback port is occupied, override it:
 

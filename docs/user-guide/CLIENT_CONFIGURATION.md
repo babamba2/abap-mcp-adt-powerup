@@ -4,6 +4,8 @@
 
 This guide explains how to configure MCP clients to connect to the `mcp-abap-adt` server.
 
+> **Cloud systems are not supported.** SAP BTP ABAP Environment and S/4HANA Cloud Public Edition are excluded from the supported scope. The destination-based (service key) options in this guide still exist in the code but are not supported. For on-premise systems, use [Basic Authentication](#basic-authentication).
+
 If you prefer not to edit JSON/TOML by hand, use the configurator CLI:
 `@mcp-abap-adt/configurator` (repo: [`mcp-abap-adt-conf`](https://github.com/fr0ster/mcp-abap-adt-conf), docs: [CLIENT_INSTALLERS.md](https://github.com/fr0ster/mcp-abap-adt-conf/tree/main/docs/CLIENT_INSTALLERS.md)).
 
@@ -55,10 +57,10 @@ When using HTTP transport, you can configure the SAP connection dynamically via 
     "type": "streamableHttp",
     "url": "http://localhost:3000/mcp/stream/http",
     "headers": {
-      "x-sap-url": "https://your-sap-system.abap.us10.hana.ondemand.com",
-      "x-sap-auth-type": "jwt",
-      "x-sap-jwt-token": "your_jwt_token_here",
-      "x-sap-refresh-token": "your_refresh_token_here"
+      "x-sap-url": "https://your-onpremise-system.com:8000",
+      "x-sap-auth-type": "basic",
+      "x-sap-login": "your_username",
+      "x-sap-password": "your_password"
     }
   }
 }
@@ -70,7 +72,7 @@ The server processes the following HTTP headers (as checked in `applyAuthHeaders
 
 | Header | Required | Description | Example |
 |--------|----------|-------------|---------|
-| `x-sap-url` | Yes* | SAP system URL | `https://system.abap.us10.hana.ondemand.com` |
+| `x-sap-url` | Yes* | SAP system URL | `https://your-onpremise-system.com:8000` |
 | `x-sap-auth-type` | Yes* | Authentication type | `jwt`, `xsuaa`, or `basic` |
 | `x-sap-jwt-token` | Yes* (for JWT) | JWT access token | `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...` |
 | `x-sap-refresh-token` | No | Refresh token for automatic token renewal (JWT only) | `refresh_token_string` |
@@ -118,6 +120,8 @@ For on-premise systems using basic authentication:
 **System context headers** (`x-sap-master-system`, `x-sap-responsible`) are optional. When provided, they override `SAP_MASTER_SYSTEM` / `SAP_RESPONSIBLE` from `.env` and the cloud `getSystemInformation()` API. This is useful for on-premise HTTP/SSE setups where no `.env` file is used.
 
 ## Destination-Based Authentication
+
+> **Not supported.** This section describes service keys for cloud systems, which are excluded from the supported scope.
 
 > **Note:** Destination-based authentication (auth-broker) is available for all transport types:
 > - **HTTP/streamable-http**: Use `x-sap-destination` or `x-mcp-destination` headers (default behavior)
@@ -232,7 +236,7 @@ Download the service key JSON file from SAP BTP (from the corresponding service 
 
 #### Option 1: `x-sap-destination` (Highest Priority)
 
-For SAP Cloud systems, use `x-sap-destination`:
+The `x-sap-destination` header names the service key file:
 
 ```json
 {
@@ -485,7 +489,7 @@ Alternatively, you can configure the server via environment variables in a `.env
 
 **For JWT authentication:**
 ```env
-SAP_URL=https://your-sap-system.abap.us10.hana.ondemand.com
+SAP_URL=https://your-onpremise-system.com:8000
 SAP_AUTH_TYPE=jwt
 SAP_JWT_TOKEN=your_jwt_token_here
 SAP_REFRESH_TOKEN=your_refresh_token_here
@@ -511,13 +515,13 @@ The `SAP_SYSTEM_TYPE` environment variable controls which tools are available an
 
 | Value | Description | Default |
 |-------|-------------|---------|
-| `cloud` | ABAP Cloud / BTP systems | **Yes** (default) |
 | `onprem` | On-premise systems (BASIS ≥ 7.50) | No |
 | `legacy` | Legacy on-premise systems (BASIS < 7.50) | No |
+| `cloud` | Cloud systems — **not supported** | Yes (built-in fallback) |
 
 **Why this matters:** Different SAP environments support different ADT endpoints. For example, Programs are only available on `onprem` and `legacy` systems. The server uses `SAP_SYSTEM_TYPE` to filter tools accordingly.
 
-**Default is `cloud`** — this covers most modern scenarios. On-premise users must set `SAP_SYSTEM_TYPE=onprem` to access on-premise-only tools (e.g., Programs).
+**Always set `SAP_SYSTEM_TYPE=onprem`.** When it is not set, the server still falls back to `cloud`, which hides on-premise-only tools (e.g., Programs).
 
 You can also set this via CLI: `--system-type=onprem`
 
@@ -533,8 +537,6 @@ When creating or updating ABAP objects on on-premise systems, SAP ADT requires `
 | `SAP_RESPONSIBLE` | Responsible user for the object | 1. Env var `SAP_RESPONSIBLE` → 2. Env var `SAP_USERNAME` → 3. `getSystemInformation()` API (cloud only) |
 
 **On-premise systems** do not support the `getSystemInformation()` API endpoint, so `SAP_MASTER_SYSTEM` **must** be set in the `.env` file. Without it, create/update operations may fail with `403 Forbidden` because the object gets bound to the wrong transport request.
-
-**Cloud systems** (ABAP Cloud / BTP) resolve system context automatically via the `getSystemInformation()` API — no additional configuration is needed.
 
 **Example `.env` for on-premise:**
 ```env
@@ -597,7 +599,7 @@ For Server-Sent Events transport, the configuration is similar:
     "type": "sse",
     "url": "http://localhost:3001/mcp/events",
     "headers": {
-      "x-sap-url": "https://your-sap-system.abap.us10.hana.ondemand.com",
+      "x-sap-url": "https://your-onpremise-system.com:8000",
       "x-sap-auth-type": "jwt",
       "x-sap-jwt-token": "your_jwt_token_here",
       "x-sap-refresh-token": "your_refresh_token_here"
@@ -673,7 +675,7 @@ The connection will automatically refresh expired tokens when a 401/403 error is
     "type": "streamableHttp",
     "url": "http://localhost:3000/mcp/stream/http",
     "headers": {
-      "x-sap-url": "https://5bff2ab7-3ad1-48e3-8980-53a354a1b276.abap.us10.hana.ondemand.com",
+      "x-sap-url": "https://your-onpremise-system.com:8000",
       "x-sap-auth-type": "jwt",
       "x-sap-jwt-token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ",
       "x-sap-refresh-token": "refresh_token_value_here"

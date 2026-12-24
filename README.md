@@ -16,7 +16,7 @@ This project was originally inspired by [mario-andreschak/mcp-abap-adt](https://
 
 **Model Context Protocol (MCP) server for SAP ABAP development** — enables AI assistants and code editors to interact with SAP systems via ABAP Developer Toolkit (ADT) APIs.
 
-Read, create, update, and delete ABAP objects directly from Claude Code, Cline, Cursor, Windsurf, or any MCP-compatible client. Supports ABAP Cloud (BTP), On-Premise, and Legacy SAP systems.
+Read, create, update, and delete ABAP objects directly from Claude Code, Cline, Cursor, Windsurf, or any MCP-compatible client. Supports On-Premise and Legacy SAP systems. Cloud systems (SAP BTP ABAP Environment, S/4HANA Cloud Public Edition) are not supported.
 
 ---
 
@@ -50,8 +50,8 @@ Read, create, update, and delete ABAP objects directly from Claude Code, Cline, 
 - **288 MCP Tools** for comprehensive SAP ABAP development
 - **30+ ABAP object types** supported (Classes, Interfaces, CDS Views, Tables, RAP, and more)
 - **Multiple transport protocols**: stdio, HTTP (StreamableHTTP), SSE
-- **Flexible authentication**: JWT/XSUAA (OAuth2), Basic Auth, Service Key
-- **Multi-environment**: ABAP Cloud (BTP), On-Premise, Legacy (BASIS < 7.50)
+- **Authentication**: Basic Auth, JWT
+- **Multi-environment**: On-Premise, Legacy (BASIS < 7.50)
 - **Runtime diagnostics**: Profiling, dump analysis, SQL queries
 - **Handler groups**: Read-Only, High-Level, Low-Level, Compact, System, Search
 - **Embeddable**: Use as a standalone server or embed handlers into existing MCP servers
@@ -65,9 +65,13 @@ Read, create, update, and delete ABAP objects directly from Claude Code, Cline, 
 
 | Environment | Auth Methods | Notes |
 |------------|-------------|-------|
-| **ABAP Cloud (BTP)** | JWT/XSUAA, Service Key | Full RAP/CDS support |
 | **On-Premise** (S/4HANA) | Basic Auth, JWT | Full feature surface — Programs, Classes, CDS, Screens, GUI Statuses |
 | **Legacy** (ECC / BASIS < 7.50) | Basic Auth | Classic ABAP only — see matrix below |
+| **Cloud** (SAP BTP ABAP Environment, S/4HANA Cloud Public Edition) | — | **Not supported** |
+
+**Cloud systems are excluded from the supported scope.** Cloud-related options (`SAP_SYSTEM_TYPE=cloud`, service keys, `--auth-broker`) still exist in the code, but they are not supported.
+
+**Set `SAP_SYSTEM_TYPE=onprem`.** When it is not set, the server still falls back to `cloud`, which hides on-premise-only tools such as Programs.
 
 Legacy detection (BASIS < 7.50 / pre-S/4HANA) applies when any of:
 - `SAP_SYSTEM_TYPE=legacy` (explicit opt-in, back-compat)
@@ -99,8 +103,8 @@ Verified on ECC 7.40 (SAP_VERSION=ECC, ABAP_RELEASE=740, SAP_SYSTEM_TYPE=onprem)
 | Runtime | `RuntimeListDumps`, `RuntimeAnalyzeDump`, `RuntimeGetDumpById` | ✅ | `/sap/bc/adt/runtime/dumps` present |
 | Screen / GUI Status | `GetScreen`, `GetGuiStatus`, `GetTextElement` (+ Create/Update) | ℹ️ | RFC-dispatched via `SAP_RFC_BACKEND` (`odata` default / `soap` / `nco`); the chosen backend's prerequisites (OData service classes, the SOAP RFC SICF node, or NCo on Windows) must be in place |
 | RAP / Behavior | `*BehaviorDefinition`, `*BehaviorImplementation` | ❌ | S/4HANA only — RAP does not exist on ECC |
-| Service binding | `*ServiceDefinition`, `*ServiceBinding` | ❌ | S/4HANA / ABAP Cloud only |
-| Metadata extensions | `*MetadataExtension` | ❌ | S/4HANA / ABAP Cloud only |
+| Service binding | `*ServiceDefinition`, `*ServiceBinding` | ❌ | S/4HANA only |
+| Metadata extensions | `*MetadataExtension` | ❌ | S/4HANA only |
 | Table contents | `GetTableContents`, `GetSqlQuery` | ℹ️ | Works server-side but gated by the per-profile data-extraction policy — see [Optional: Data Fetch Prevention](#optional-data-fetch-prevention) |
 
 Legend: ✅ works fully · ⚠️ works with caveats · ❌ refuses with a clear "not supported on this SAP system" error (not a bug — SAP platform limit) · ℹ️ works, but depends on prior setup / policy.
@@ -122,6 +126,7 @@ npm install -g @mcp-abap-adt/core
 cat > .env << 'EOF'
 SAP_URL=https://your-sap-system.com
 SAP_CLIENT=100
+SAP_SYSTEM_TYPE=onprem
 SAP_AUTH_TYPE=basic
 SAP_USERNAME=your_username
 SAP_PASSWORD=your_password
@@ -211,17 +216,18 @@ SAP_URL=https://your-abap-system.com
 SAP_CLIENT=100
 SAP_LANGUAGE=en
 
-# System type: cloud (default), onprem, or legacy
-SAP_SYSTEM_TYPE=cloud
+# System type: onprem or legacy. Always set it: the built-in fallback is
+# 'cloud', which is not supported and hides on-premise-only tools
+SAP_SYSTEM_TYPE=onprem
 
 # TLS: set to 0 for self-signed certificates (dev only)
 TLS_REJECT_UNAUTHORIZED=0
 
-# Authentication
-SAP_AUTH_TYPE=xsuaa          # 'xsuaa' for JWT, 'basic' for username/password
-SAP_JWT_TOKEN=your_jwt_token # For JWT auth
-# SAP_USERNAME=your_username # For basic auth
-# SAP_PASSWORD=your_password # For basic auth
+# Authentication: 'basic' for username/password, 'xsuaa' for JWT
+SAP_AUTH_TYPE=basic
+SAP_USERNAME=your_username
+SAP_PASSWORD=your_password
+# SAP_JWT_TOKEN=your_jwt_token
 
 # On-premise context (required for create/update on on-prem)
 # SAP_MASTER_SYSTEM=DEV
@@ -262,16 +268,12 @@ SAP_USERNAME=developer
 SAP_PASSWORD=secret123
 ```
 
-### JWT / XSUAA (Cloud / On-Premise)
+### JWT (On-Premise)
 
 ```env
 SAP_AUTH_TYPE=xsuaa
 SAP_JWT_TOKEN=eyJhbGciOiJSUzI1NiIs...
 ```
-
-### Service Key (BTP)
-
-Place your service key JSON file and configure via the configurator (`@mcp-abap-adt/configurator`).
 
 ### Header-based Auth (HTTP/SSE transports)
 
@@ -384,6 +386,7 @@ mcp-abap-adt --transport=sse --port 3000
       "env": {
         "SAP_URL": "https://your-sap-system.com",
         "SAP_CLIENT": "100",
+        "SAP_SYSTEM_TYPE": "onprem",
         "SAP_AUTH_TYPE": "basic",
         "SAP_USERNAME": "developer",
         "SAP_PASSWORD": "secret"
@@ -404,8 +407,10 @@ mcp-abap-adt --transport=sse --port 3000
       "env": {
         "SAP_URL": "https://your-sap-system.com",
         "SAP_CLIENT": "100",
-        "SAP_AUTH_TYPE": "xsuaa",
-        "SAP_JWT_TOKEN": "eyJhbGciOiJSUzI1NiIs..."
+        "SAP_SYSTEM_TYPE": "onprem",
+        "SAP_AUTH_TYPE": "basic",
+        "SAP_USERNAME": "developer",
+        "SAP_PASSWORD": "secret"
       }
     }
   }
@@ -648,7 +653,7 @@ For production, install the SAP CA certificate into the Node.js trust store.
 ### `401 Unauthorized` / `403 Forbidden`
 
 - **Basic Auth**: confirm `SAP_USERNAME` / `SAP_PASSWORD` and that the user has ADT authorization (`S_DEVELOP`, `S_RFC`, `S_TCODE`).
-- **JWT/XSUAA**: the token may be expired — refresh via the configurator or service key.
+- **JWT**: the token may be expired — set a new `SAP_JWT_TOKEN`.
 - **Client mismatch**: verify `SAP_CLIENT` matches the logon client.
 
 ### `CSRF token validation failed` on Update/Create
@@ -675,16 +680,16 @@ SAP_RESPONSIBLE=your_username
 2. Check logs: `~/.claude/logs/` (stderr from the MCP process).
 3. Run `mcp-abap-adt` directly in a shell — it must start without errors before Claude can connect.
 
-### `Programs not available` on Cloud
+### Program tools are missing from the tool list
 
-Programs (`PROG`) are on-premise / legacy only. Use Classes or CDS on ABAP Cloud.
+`SAP_SYSTEM_TYPE` is probably not set. The server then falls back to `cloud` and hides on-premise-only tools. Set `SAP_SYSTEM_TYPE=onprem`.
 
 ---
 
 ## FAQ
 
 **Q. Does this work with S/4HANA Cloud, public edition?**
-Yes — via ABAP Cloud (BTP) with JWT/XSUAA or a service key. RAP/CDS objects are fully supported; classic objects (Programs, Screens, GUI Statuses) are not available on cloud.
+No. Cloud systems, including S/4HANA Cloud Public Edition and SAP BTP ABAP Environment, are excluded from the supported scope. Supported targets are on-premise S/4HANA and ECC.
 
 **Q. Can I use this without Claude Code?**
 Yes. Any MCP-compatible client works: Cline, Cursor, Windsurf, VS Code MCP extension, or a custom client built with `@modelcontextprotocol/sdk`.

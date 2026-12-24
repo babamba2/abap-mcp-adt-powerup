@@ -16,7 +16,7 @@
 
 **SAP ABAP 개발을 위한 Model Context Protocol(MCP) 서버** — AI 어시스턴트 및 코드 에디터가 ABAP Developer Toolkit(ADT) API를 통해 SAP 시스템과 직접 상호작용할 수 있게 해줍니다.
 
-Claude Code, Cline, Cursor, Windsurf 등 MCP 호환 클라이언트에서 ABAP 오브젝트를 조회·생성·수정·삭제할 수 있으며, ABAP Cloud(BTP), On-Premise, Legacy SAP 시스템을 모두 지원합니다.
+Claude Code, Cline, Cursor, Windsurf 등 MCP 호환 클라이언트에서 ABAP 오브젝트를 조회·생성·수정·삭제할 수 있으며, On-Premise와 Legacy SAP 시스템을 지원합니다. 클라우드 시스템(SAP BTP ABAP Environment, S/4HANA Cloud Public Edition)은 지원하지 않습니다.
 
 ---
 
@@ -50,8 +50,8 @@ Claude Code, Cline, Cursor, Windsurf 등 MCP 호환 클라이언트에서 ABAP �
 - **288개의 MCP 툴** — SAP ABAP 개발 전반 지원
 - **30종 이상의 ABAP 오브젝트 타입** (Class, Interface, CDS View, Table, RAP 등)
 - **다중 전송 프로토콜**: stdio, HTTP(StreamableHTTP), SSE
-- **유연한 인증**: JWT/XSUAA(OAuth2), Basic Auth, Service Key
-- **멀티 환경**: ABAP Cloud(BTP), On-Premise, Legacy(BASIS < 7.50)
+- **인증**: Basic Auth, JWT
+- **멀티 환경**: On-Premise, Legacy(BASIS < 7.50)
 - **런타임 진단**: 프로파일링, 덤프 분석, SQL 쿼리
 - **핸들러 그룹**: Read-Only, High-Level, Low-Level, Compact, System, Search
 - **임베딩 지원**: 독립 서버로 실행하거나 기존 MCP 서버에 핸들러를 내장
@@ -65,9 +65,13 @@ Claude Code, Cline, Cursor, Windsurf 등 MCP 호환 클라이언트에서 ABAP �
 
 | 환경 | 인증 방식 | 비고 |
 |------|-----------|------|
-| **ABAP Cloud (BTP)** | JWT/XSUAA, Service Key | RAP/CDS 완전 지원 |
 | **On-Premise** | Basic Auth, JWT | Program, Screen, GUI Status 사용 가능 |
 | **Legacy** (BASIS < 7.50) | Basic Auth | ADT API 일부만 지원 |
+| **클라우드** (SAP BTP ABAP Environment, S/4HANA Cloud Public Edition) | — | **지원하지 않음** |
+
+**클라우드 시스템은 지원 범위에서 제외했습니다.** 클라우드 관련 옵션(`SAP_SYSTEM_TYPE=cloud`, 서비스 키, `--auth-broker`)은 코드에 남아 있지만 지원하지 않습니다.
+
+**`SAP_SYSTEM_TYPE=onprem`을 반드시 설정하세요.** 설정하지 않으면 서버가 아직 `cloud`로 동작해 Program 같은 온프레미스 전용 툴이 보이지 않습니다.
 
 ---
 
@@ -85,6 +89,7 @@ npm install -g @mcp-abap-adt/core
 cat > .env << 'EOF'
 SAP_URL=https://your-sap-system.com
 SAP_CLIENT=100
+SAP_SYSTEM_TYPE=onprem
 SAP_AUTH_TYPE=basic
 SAP_USERNAME=your_username
 SAP_PASSWORD=your_password
@@ -174,17 +179,18 @@ SAP_URL=https://your-abap-system.com
 SAP_CLIENT=100
 SAP_LANGUAGE=en
 
-# 시스템 유형: cloud(기본) / onprem / legacy
-SAP_SYSTEM_TYPE=cloud
+# 시스템 유형: onprem / legacy. 반드시 설정: 비워 두면 지원하지 않는
+# 'cloud'로 동작해 온프레미스 전용 툴이 보이지 않음
+SAP_SYSTEM_TYPE=onprem
 
 # TLS: 자체 서명 인증서 허용 (개발용)
 TLS_REJECT_UNAUTHORIZED=0
 
-# 인증
-SAP_AUTH_TYPE=xsuaa          # JWT는 'xsuaa', 아이디/비번은 'basic'
-SAP_JWT_TOKEN=your_jwt_token
-# SAP_USERNAME=your_username
-# SAP_PASSWORD=your_password
+# 인증: 아이디/비번은 'basic', JWT는 'xsuaa'
+SAP_AUTH_TYPE=basic
+SAP_USERNAME=your_username
+SAP_PASSWORD=your_password
+# SAP_JWT_TOKEN=your_jwt_token
 
 # On-Premise 생성/수정 시 필요
 # SAP_MASTER_SYSTEM=DEV
@@ -225,16 +231,12 @@ SAP_USERNAME=developer
 SAP_PASSWORD=secret123
 ```
 
-### JWT / XSUAA (Cloud / On-Premise)
+### JWT (On-Premise)
 
 ```env
 SAP_AUTH_TYPE=xsuaa
 SAP_JWT_TOKEN=eyJhbGciOiJSUzI1NiIs...
 ```
-
-### Service Key (BTP)
-
-서비스 키 JSON 파일을 두고 configurator(`@mcp-abap-adt/configurator`)로 구성합니다.
 
 ### HTTP 헤더 기반 인증 (HTTP/SSE)
 
@@ -347,6 +349,7 @@ mcp-abap-adt --transport=sse --port 3000
       "env": {
         "SAP_URL": "https://your-sap-system.com",
         "SAP_CLIENT": "100",
+        "SAP_SYSTEM_TYPE": "onprem",
         "SAP_AUTH_TYPE": "basic",
         "SAP_USERNAME": "developer",
         "SAP_PASSWORD": "secret"
@@ -367,8 +370,10 @@ mcp-abap-adt --transport=sse --port 3000
       "env": {
         "SAP_URL": "https://your-sap-system.com",
         "SAP_CLIENT": "100",
-        "SAP_AUTH_TYPE": "xsuaa",
-        "SAP_JWT_TOKEN": "eyJhbGciOiJSUzI1NiIs..."
+        "SAP_SYSTEM_TYPE": "onprem",
+        "SAP_AUTH_TYPE": "basic",
+        "SAP_USERNAME": "developer",
+        "SAP_PASSWORD": "secret"
       }
     }
   }
@@ -497,7 +502,7 @@ TLS_REJECT_UNAUTHORIZED=0
 ### `401 Unauthorized` / `403 Forbidden`
 
 - **Basic**: `SAP_USERNAME`/`SAP_PASSWORD`, ADT 권한(`S_DEVELOP`, `S_RFC`, `S_TCODE`) 확인
-- **JWT/XSUAA**: 토큰 만료 — configurator/서비스 키로 갱신
+- **JWT**: 토큰 만료 — `SAP_JWT_TOKEN`을 새 값으로 교체
 - **Client 불일치**: `SAP_CLIENT`이 로그온 client와 일치하는지 확인
 
 ### Update/Create 시 `CSRF token validation failed`
@@ -524,16 +529,16 @@ SAP_RESPONSIBLE=your_username
 2. 로그 확인: `~/.claude/logs/`
 3. 쉘에서 `mcp-abap-adt`를 직접 실행해 에러 없이 기동되는지 확인
 
-### Cloud에서 `Programs not available`
+### 툴 목록에 Program 관련 툴이 없음
 
-Program(`PROG`)은 On-Prem/Legacy 전용입니다. ABAP Cloud에서는 Class나 CDS를 사용하세요.
+`SAP_SYSTEM_TYPE`이 설정되지 않았을 가능성이 큽니다. 이 경우 서버가 `cloud`로 동작해 온프레미스 전용 툴을 숨깁니다. `SAP_SYSTEM_TYPE=onprem`을 설정하세요.
 
 ---
 
 ## 자주 묻는 질문
 
 **Q. S/4HANA Cloud, public edition 지원하나요?**
-네. ABAP Cloud(BTP)에서 JWT/XSUAA 또는 서비스 키로 접속합니다. RAP/CDS는 완전 지원, 클래식 오브젝트(Program, Screen, GUI Status)는 클라우드에서 사용 불가.
+아니요. S/4HANA Cloud Public Edition과 SAP BTP ABAP Environment를 포함한 클라우드 시스템은 지원 범위에서 제외했습니다. 지원 대상은 온프레미스 S/4HANA와 ECC입니다.
 
 **Q. Claude Code 없이도 쓸 수 있나요?**
 네. Cline, Cursor, Windsurf, VS Code MCP 확장, `@modelcontextprotocol/sdk` 기반 커스텀 클라이언트 등 MCP 호환이면 모두 가능합니다.

@@ -2,6 +2,8 @@
 
 Docker configuration for MCP ABAP ADT Server with AuthBroker and destination-based authentication.
 
+> **Cloud systems are not supported.** Service keys connect to SAP BTP ABAP Environment, which is excluded from the supported scope. For on-premise systems, see the note at the top of the [Docker Deployment Guide](../docs/deployment/DOCKER.md).
+
 ## Two Deployment Options
 
 ### Option 1: Using Published npm Package (Recommended)

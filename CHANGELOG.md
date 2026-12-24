@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **Documentation: cloud systems are not supported.** SAP BTP ABAP Environment and S/4HANA Cloud Public Edition are excluded from the supported scope; the README and guides no longer describe them as supported. No code change: `SAP_SYSTEM_TYPE` still falls back to `cloud` when it is not set, so set `SAP_SYSTEM_TYPE=onprem`.
+
 ### Fixed
 - **`CreateFunctionGroup` reported success for a group that was not created** (#2). After a "Kerberos library not loaded" or "Business partner" error the group is read back now: a missing group is an error, and an existing one is reported with `activated: false`.
 - **`Update*` failed with "Resource … is not locked (invalid lock handle)"** (#5). The request that saves the source left without the stateful session header, so on systems that handle it as stateless SAP closed the session and dropped the lock. The connection now stays stateful from LOCK to UNLOCK for every tool that locks through the client library, and for `CreateInclude`, `UpdateInclude` and `DeleteInclude`. Reproduced and checked on S/4HANA by forcing stateless requests; the reporter's release (755) was not available.
