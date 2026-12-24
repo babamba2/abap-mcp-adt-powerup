@@ -12,6 +12,7 @@ exports.functionGroupOf = functionGroupOf;
 exports.handleUpdateInclude = handleUpdateInclude;
 const fast_xml_parser_1 = require("fast-xml-parser");
 const adtBlock_1 = require("../../../lib/adtBlock");
+const lockSession_1 = require("../../../lib/lockSession");
 const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const sourceWrite_1 = require("../../../lib/sourceWrite");
 const utils_1 = require("../../../lib/utils");
@@ -65,6 +66,7 @@ function functionGroupOf(args) {
 }
 async function handleUpdateInclude(context, params) {
     const { connection, logger } = context;
+    (0, lockSession_1.holdSessionWhileLocked)(connection);
     const args = params;
     if (!args.include_name || !args.source_code) {
         return (0, utils_1.return_error)(new Error('Missing required parameters: include_name and source_code'));

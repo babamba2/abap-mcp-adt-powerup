@@ -107,7 +107,10 @@ describe('UpdateInclude for function-group includes', () => {
   });
 
   it('locks, writes, unlocks and activates under /functions/groups/<fg>/includes/<inc>', async () => {
-    const connection = { setSessionType: jest.fn() } as any;
+    const connection = {
+      setSessionType: jest.fn(),
+      makeAdtRequest: jest.fn(),
+    } as any;
     mockReq.mockImplementation(async (_c: any, url: string, method: string) => {
       if (url.includes('_action=LOCK'))
         return {
@@ -146,7 +149,10 @@ describe('UpdateInclude for function-group includes', () => {
   });
 
   it('keeps the program include path for ordinary includes', async () => {
-    const connection = { setSessionType: jest.fn() } as any;
+    const connection = {
+      setSessionType: jest.fn(),
+      makeAdtRequest: jest.fn(),
+    } as any;
     mockReq.mockImplementation(async (_c: any, url: string) =>
       url.includes('_action=LOCK')
         ? {

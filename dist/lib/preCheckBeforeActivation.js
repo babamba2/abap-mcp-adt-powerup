@@ -36,6 +36,7 @@
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.runSyntaxCheck = runSyntaxCheck;
+exports.activationMessagesOrThrow = activationMessagesOrThrow;
 exports.assertNoCheckErrors = assertNoCheckErrors;
 const fast_xml_parser_1 = require("fast-xml-parser");
 const adtBlock_1 = require("./adtBlock");
@@ -247,6 +248,17 @@ async function runSyntaxCheck(context, args) {
                     return await runInlineArtifactCheck(connection, viewUri, `${viewUri}/source/main`, args.sourceCode, logger);
                 }
                 return await runRawCheckRun(connection, viewUri, logger);
+            }
+            case 'table':
+            case 'structure': {
+                // The client library's table / structure check() ignores the DDL
+                // it is given and checks the stored version, so the proposed DDL is
+                // sent inline here.
+                const ddicUri = `/sap/bc/adt/ddic/${args.kind}s/${(0, utils_1.encodeSapObjectName)(name).toLowerCase()}`;
+                if (args.sourceCode !== undefined) {
+                    return await runInlineArtifactCheck(connection, ddicUri, `${ddicUri}/source/main`, args.sourceCode, logger);
+                }
+                return await runRawCheckRun(connection, ddicUri, logger);
             }
             default: {
                 const unknown = args.kind;
@@ -484,6 +496,23 @@ async function perIncludeSweep(connection, mainProgramName, seed, logger) {
     merged.has_warnings = merged.warnings.length > 0;
     merged.success = merged.errors.length === 0;
     return merged;
+}
+/**
+ * Reads the messages of an activation answer and fails when it has errors:
+ * SAP answers HTTP 200 also when it cancelled the activation.
+ *
+ * @param response answer of the activation request
+ * @param kind object type for the error text, e.g. 'Table'
+ * @param name object name for the error text
+ * @returns the remaining messages as "TYPE: text"
+ */
+function activationMessagesOrThrow(response, kind, name) {
+    const { messages } = (0, utils_1.parseActivationResponse)(response?.data);
+    const errors = messages.filter((m) => /^(E|A|X|error)$/i.test(m.type));
+    if (errors.length > 0) {
+        throw new Error(`${kind} ${name} was saved but not activated: ${errors.map((m) => m.text).join(' | ')}`);
+    }
+    return messages.map((m) => `${m.type}: ${m.text}`);
 }
 /**
  * Throws a structured error when the check result has errors. The thrown

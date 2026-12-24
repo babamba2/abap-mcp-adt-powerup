@@ -9,6 +9,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import { getSourceBackend } from '../../../lib/adtBlock';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { holdSessionWhileLocked } from '../../../lib/lockSession';
 import {
   assertNoCheckErrors,
   runSyntaxCheck,
@@ -101,6 +102,7 @@ export async function handleUpdateInclude(
   params: any,
 ) {
   const { connection, logger } = context;
+  holdSessionWhileLocked(connection);
   const args: UpdateIncludeArgs = params;
 
   if (!args.include_name || !args.source_code) {
