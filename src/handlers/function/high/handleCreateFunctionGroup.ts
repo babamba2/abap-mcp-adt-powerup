@@ -314,19 +314,36 @@ export async function handleCreateFunctionGroup(
           detailedError.includes('Business partner')
         ) {
           logger?.warn(
-            `Function group creation returned known SAP error, but object may have been created: ${functionGroupName}`,
+            `Function group creation returned known SAP error, checking whether the object exists: ${functionGroupName}`,
           );
-          // Check if object was actually created by trying to get it
-          // For now, we'll assume it was created and return success
-          // This is a known issue with FunctionGroup creation in SAP
+          // SAP can answer with these errors and still create the group, so
+          // success is reported only when the group can be read back.
+          let exists = false;
+          try {
+            exists = !!(await createAdtClient(connection)
+              .getFunctionGroup()
+              .read({ functionGroupName }));
+          } catch (readError: any) {
+            logger?.warn(
+              `Could not read back function group ${functionGroupName}: ${readError?.message || readError}`,
+            );
+          }
+          if (!exists) {
+            return return_error(
+              new Error(
+                `Function group ${functionGroupName} was not created. ${detailedError}`,
+              ),
+            );
+          }
           return return_response({
             data: JSON.stringify({
               success: true,
               function_group_name: functionGroupName,
               package_name: typedArgs.package_name,
               transport_request: typedArgs.transport_request || 'local',
-              activated: typedArgs.activate !== false,
-              message: `Function group ${functionGroupName} may have been created successfully (SAP returned error but object exists)`,
+              // The error stopped the flow before activation was confirmed.
+              activated: false,
+              message: `Function group ${functionGroupName} exists, but SAP returned an error and activation is not confirmed. ${detailedError}`,
             }),
           } as AxiosResponse);
         }

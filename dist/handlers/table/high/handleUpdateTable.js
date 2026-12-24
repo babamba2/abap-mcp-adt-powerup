@@ -10,8 +10,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TOOL_DEFINITION = void 0;
 exports.handleUpdateTable = handleUpdateTable;
-const fast_xml_parser_1 = require("fast-xml-parser");
 const clients_1 = require("../../../lib/clients");
+const preCheckBeforeActivation_1 = require("../../../lib/preCheckBeforeActivation");
 const utils_1 = require("../../../lib/utils");
 const alterFieldsEcc_1 = require("./alterFieldsEcc");
 exports.TOOL_DEFINITION = {
@@ -91,47 +91,29 @@ async function handleUpdateTable(context, args) {
             try {
                 // Lock
                 lockHandle = await client.getTable().lock({ tableName });
-                // Step 1: Check new code BEFORE update (with ddlCode and version='inactive')
+                // Step 1: Check the new DDL before it is saved. SAP answers a save of
+                // faulty DDL only with SBD_MESSAGES/007 ("Can't save due to errors in
+                // source"), so the check is what names the errors.
                 logger?.info(`[UpdateTable] Checking new DDL code before update: ${tableName}`);
-                let checkNewCodePassed = false;
+                const newCodeCheck = await (0, preCheckBeforeActivation_1.runSyntaxCheck)({ connection, logger }, { kind: 'table', name: tableName, sourceCode: ddl_code });
+                if (shouldActivate) {
+                    (0, preCheckBeforeActivation_1.assertNoCheckErrors)(newCodeCheck, 'Table', tableName);
+                }
+                // Step 2: Update. Without activation SAP decides what it saves: a
+                // reference to an object that is still inactive may be fine.
+                logger?.info(`[UpdateTable] Updating table with DDL code: ${tableName}`);
                 try {
-                    await (0, utils_1.safeCheckOperation)(() => client
-                        .getTable()
-                        .check({ tableName, ddlCode: ddl_code }, 'inactive'), tableName, {
-                        debug: (message) => logger?.debug(`[UpdateTable] ${message}`),
-                    });
-                    checkNewCodePassed = true;
-                    logger?.info(`[UpdateTable] New code check passed: ${tableName}`);
-                }
-                catch (checkError) {
-                    // If error was marked as "already checked", continue silently
-                    if (checkError.isAlreadyChecked) {
-                        logger?.info(`[UpdateTable] Table ${tableName} was already checked - this is OK, continuing`);
-                        checkNewCodePassed = true;
-                    }
-                    else {
-                        // Real check error - don't update if check failed
-                        logger?.error(`[UpdateTable] New code check failed: ${tableName}`, {
-                            error: checkError instanceof Error
-                                ? checkError.message
-                                : String(checkError),
-                        });
-                        throw new Error(`New code check failed: ${checkError instanceof Error ? checkError.message : String(checkError)}`);
-                    }
-                }
-                // Step 2: Update (only if check passed)
-                if (checkNewCodePassed) {
-                    logger?.info(`[UpdateTable] Updating table with DDL code: ${tableName}`);
                     await client.getTable().update({
                         tableName,
                         ddlCode: ddl_code,
                         transportRequest: transport_request,
                     }, { lockHandle });
-                    logger?.info(`[UpdateTable] Table source code updated: ${tableName}`);
                 }
-                else {
-                    logger?.info(`[UpdateTable] Skipping update - new code check failed: ${tableName}`);
+                catch (updateError) {
+                    (0, preCheckBeforeActivation_1.assertNoCheckErrors)(newCodeCheck, 'Table', tableName);
+                    throw updateError;
                 }
+                logger?.info(`[UpdateTable] Table source code updated: ${tableName}`);
             }
             finally {
                 if (lockHandle) {
@@ -171,23 +153,10 @@ async function handleUpdateTable(context, args) {
                 const activateState = await client.getTable().activate({ tableName });
                 activateResponse = activateState.activateResult;
             }
-            // Parse activation warnings if activation was performed
-            let activationWarnings = [];
-            if (shouldActivate &&
-                activateResponse &&
-                typeof activateResponse.data === 'string' &&
-                activateResponse.data.includes('<chkl:messages')) {
-                const parser = new fast_xml_parser_1.XMLParser({
-                    ignoreAttributes: false,
-                    attributeNamePrefix: '@_',
-                });
-                const result = parser.parse(activateResponse.data);
-                const messages = result?.['chkl:messages']?.msg;
-                if (messages) {
-                    const msgArray = Array.isArray(messages) ? messages : [messages];
-                    activationWarnings = msgArray.map((msg) => `${msg['@_type']}: ${msg.shortText?.txt || 'Unknown'}`);
-                }
-            }
+            // SAP answers HTTP 200 also when the activation was cancelled
+            const activationWarnings = shouldActivate
+                ? (0, preCheckBeforeActivation_1.activationMessagesOrThrow)(activateResponse, 'Table', tableName)
+                : [];
             logger?.info(`✅ UpdateTable completed successfully: ${tableName}`);
             // Return success result
             const stepsCompleted = [
@@ -223,6 +192,9 @@ async function handleUpdateTable(context, args) {
         }
         catch (error) {
             logger?.error(`Error updating table source ${tableName}:`, error);
+            // carries every check error
+            if (error?.isPreCheckFailure)
+                return (0, utils_1.return_error)(error);
             const errorMessage = error.response?.data
                 ? typeof error.response.data === 'string'
                     ? error.response.data

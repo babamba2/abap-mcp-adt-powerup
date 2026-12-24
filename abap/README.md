@@ -7,6 +7,12 @@ This directory contains ABAP source code for the `ZMCP_ADT_UTILS` function group
 ### ZMCP_ADT_DISPATCH
 JSON-based dispatcher for Screen (Dynpro) and GUI Status (CUA) operations.
 
+The source is maintained in the sc4sap repository, not here:
+- S/4HANA: [zmcp_adt_dispatch.abap](https://github.com/babamba2/superclaude-for-sap/blob/main/abap/zmcp_adt_dispatch.abap)
+- ECC: [zmcp_adt_dispatch_ecc.abap](https://github.com/babamba2/superclaude-for-sap/blob/main/abap/zmcp_adt_dispatch_ecc.abap)
+
+The table lists the basic actions; the header comment of the source lists all of them.
+
 **Interface:**
 | Parameter | Type | Direction | Description |
 |-----------|------|-----------|-------------|

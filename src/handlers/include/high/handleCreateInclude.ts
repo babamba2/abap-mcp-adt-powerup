@@ -15,6 +15,7 @@
 import type { IAbapConnection } from '@babamba2/mcp-abap-adt-interfaces';
 import { XMLParser } from 'fast-xml-parser';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import { holdSessionWhileLocked } from '../../../lib/lockSession';
 import {
   assertNoCheckErrors,
   runSyntaxCheck,
@@ -444,6 +445,7 @@ export async function handleCreateInclude(
   params: any,
 ) {
   const { connection, logger } = context;
+  holdSessionWhileLocked(connection);
   const args: CreateIncludeArgs = params;
 
   if (!args.include_name || !args.main_program || !args.package_name) {

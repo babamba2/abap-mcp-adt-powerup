@@ -7,9 +7,13 @@
  * Workflow: lock -> check (new code) -> update (if check OK) -> unlock -> check (inactive version) -> (activate)
  */
 
-import { XMLParser } from 'fast-xml-parser';
 import { createAdtClient } from '../../../lib/clients';
 import type { HandlerContext } from '../../../lib/handlers/interfaces';
+import {
+  activationMessagesOrThrow,
+  assertNoCheckErrors,
+  runSyntaxCheck,
+} from '../../../lib/preCheckBeforeActivation';
 import {
   encodeSapObjectName,
   return_error,
@@ -134,56 +138,24 @@ export async function handleUpdateStructure(
         // Lock
         lockHandle = await client.getStructure().lock({ structureName });
 
-        // Step 1: Check new code BEFORE update (with ddlCode and version='inactive')
+        // Step 1: Check the new DDL before it is saved (see UpdateTable)
         logger?.info(
           `[UpdateStructure] Checking new DDL code before update: ${structureName}`,
         );
-        let checkNewCodePassed = false;
-        try {
-          await safeCheckOperation(
-            () =>
-              client
-                .getStructure()
-                .check({ structureName, ddlCode: ddl_code }, 'inactive'),
-            structureName,
-            {
-              debug: (message: string) =>
-                logger?.debug(`[UpdateStructure] ${message}`),
-            },
-          );
-          checkNewCodePassed = true;
-          logger?.info(
-            `[UpdateStructure] New code check passed: ${structureName}`,
-          );
-        } catch (checkError: any) {
-          // If error was marked as "already checked", continue silently
-          if ((checkError as any).isAlreadyChecked) {
-            logger?.info(
-              `[UpdateStructure] Structure ${structureName} was already checked - this is OK, continuing`,
-            );
-            checkNewCodePassed = true;
-          } else {
-            // Real check error - don't update if check failed
-            logger?.error(
-              `[UpdateStructure] New code check failed: ${structureName}`,
-              {
-                error:
-                  checkError instanceof Error
-                    ? checkError.message
-                    : String(checkError),
-              },
-            );
-            throw new Error(
-              `New code check failed: ${checkError instanceof Error ? checkError.message : String(checkError)}`,
-            );
-          }
+        const newCodeCheck = await runSyntaxCheck(
+          { connection, logger },
+          { kind: 'structure', name: structureName, sourceCode: ddl_code },
+        );
+        if (shouldActivate) {
+          assertNoCheckErrors(newCodeCheck, 'Structure', structureName);
         }
 
-        // Step 2: Update (only if check passed)
-        if (checkNewCodePassed) {
-          logger?.info(
-            `[UpdateStructure] Updating structure with DDL code: ${structureName}`,
-          );
+        // Step 2: Update. Without activation SAP decides what it saves: a
+        // reference to an object that is still inactive may be fine.
+        logger?.info(
+          `[UpdateStructure] Updating structure with DDL code: ${structureName}`,
+        );
+        try {
           await client.getStructure().update(
             {
               structureName,
@@ -192,14 +164,13 @@ export async function handleUpdateStructure(
             },
             { lockHandle },
           );
-          logger?.info(
-            `[UpdateStructure] Structure source code updated: ${structureName}`,
-          );
-        } else {
-          logger?.info(
-            `[UpdateStructure] Skipping update - new code check failed: ${structureName}`,
-          );
+        } catch (updateError) {
+          assertNoCheckErrors(newCodeCheck, 'Structure', structureName);
+          throw updateError;
         }
+        logger?.info(
+          `[UpdateStructure] Structure source code updated: ${structureName}`,
+        );
       } finally {
         if (lockHandle) {
           try {
@@ -259,28 +230,14 @@ export async function handleUpdateStructure(
         activateResponse = activateState.activateResult;
       }
 
-      // Parse activation warnings if activation was performed
-      let activationWarnings: string[] = [];
-      if (
-        shouldActivate &&
-        activateResponse &&
-        typeof activateResponse.data === 'string' &&
-        activateResponse.data.includes('<chkl:messages')
-      ) {
-        const parser = new XMLParser({
-          ignoreAttributes: false,
-          attributeNamePrefix: '@_',
-        });
-        const result = parser.parse(activateResponse.data);
-        const messages = result?.['chkl:messages']?.msg;
-        if (messages) {
-          const msgArray = Array.isArray(messages) ? messages : [messages];
-          activationWarnings = msgArray.map(
-            (msg: any) =>
-              `${msg['@_type']}: ${msg.shortText?.txt || 'Unknown'}`,
-          );
-        }
-      }
+      // SAP answers HTTP 200 also when the activation was cancelled
+      const activationWarnings = shouldActivate
+        ? activationMessagesOrThrow(
+            activateResponse,
+            'Structure',
+            structureName,
+          )
+        : [];
 
       logger?.info(
         `✅ UpdateStructure completed successfully: ${structureName}`,
@@ -322,6 +279,9 @@ export async function handleUpdateStructure(
       });
     } catch (error: any) {
       logger?.error(`Error updating structure source ${structureName}:`, error);
+
+      // carries every check error
+      if (error?.isPreCheckFailure) return return_error(error);
 
       const errorMessage = error.response?.data
         ? typeof error.response.data === 'string'
