@@ -142,9 +142,9 @@ SAP CONNECTION (.env file):
     SAP_URL                        SAP system URL (required)
     SAP_CLIENT                     SAP client number (required for basic auth)
     SAP_AUTH_TYPE                  Authentication type: basic|jwt (default: basic)
-    SAP_SYSTEM_TYPE                SAP system type: cloud (default) | onprem | legacy
+    SAP_SYSTEM_TYPE                SAP system type: onprem (default) | legacy | cloud
                                    Controls tool availability (e.g. Programs need onprem)
-                                   Set to 'onprem' for on-premise systems
+                                   'cloud' is not supported
     SAP_USERNAME                   SAP username (required for basic auth)
     SAP_PASSWORD                   SAP password (required for basic auth)
     SAP_LANGUAGE                   SAP language (optional, e.g., EN, DE)

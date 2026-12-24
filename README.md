@@ -71,7 +71,7 @@ Read, create, update, and delete ABAP objects directly from Claude Code, Cline, 
 
 **Cloud systems are excluded from the supported scope.** Cloud-related options (`SAP_SYSTEM_TYPE=cloud`, service keys, `--auth-broker`) still exist in the code, but they are not supported.
 
-**Set `SAP_SYSTEM_TYPE=onprem`.** When it is not set, the server still falls back to `cloud`, which hides on-premise-only tools such as Programs.
+**`SAP_SYSTEM_TYPE` defaults to `onprem`.** Versions up to 4.19.0 fall back to `cloud`, which hides on-premise-only tools such as Programs; set `SAP_SYSTEM_TYPE=onprem` there.
 
 Legacy detection (BASIS < 7.50 / pre-S/4HANA) applies when any of:
 - `SAP_SYSTEM_TYPE=legacy` (explicit opt-in, back-compat)
@@ -216,8 +216,8 @@ SAP_URL=https://your-abap-system.com
 SAP_CLIENT=100
 SAP_LANGUAGE=en
 
-# System type: onprem or legacy. Always set it: the built-in fallback is
-# 'cloud', which is not supported and hides on-premise-only tools
+# System type: onprem (default) or legacy. 'cloud' is not supported and
+# hides on-premise-only tools
 SAP_SYSTEM_TYPE=onprem
 
 # TLS: set to 0 for self-signed certificates (dev only)
@@ -682,7 +682,7 @@ SAP_RESPONSIBLE=your_username
 
 ### Program tools are missing from the tool list
 
-`SAP_SYSTEM_TYPE` is probably not set. The server then falls back to `cloud` and hides on-premise-only tools. Set `SAP_SYSTEM_TYPE=onprem`.
+`SAP_SYSTEM_TYPE` is probably `cloud`, which hides on-premise-only tools. Set `SAP_SYSTEM_TYPE=onprem`. Versions up to 4.19.0 also behave this way when it is not set.
 
 ---
 

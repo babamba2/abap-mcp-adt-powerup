@@ -423,14 +423,9 @@ class BaseMcpServer extends mcp_js_1.McpServer {
                     // Skip tools not available in the current SAP environment
                     const availableIn = entry.toolDefinition.available_in;
                     if (availableIn && availableIn.length > 0) {
-                        const envType = process.env.SAP_SYSTEM_TYPE?.toLowerCase();
-                        const currentEnv = envType === 'legacy'
-                            ? 'legacy'
-                            : envType === 'onprem'
-                                ? 'onprem'
-                                : 'cloud';
+                        const currentEnv = (0, systemContext_js_1.resolveSapEnvironment)();
                         if (!availableIn.includes(currentEnv)) {
-                            this.logger.debug(`[BaseMcpServer] Skipping tool ${entry.toolDefinition.name}: available_in=${JSON.stringify(availableIn)}, currentEnv=${currentEnv}, SAP_SYSTEM_TYPE=${envType || '(not set, default: cloud)'}`);
+                            this.logger.debug(`[BaseMcpServer] Skipping tool ${entry.toolDefinition.name}: available_in=${JSON.stringify(availableIn)}, currentEnv=${currentEnv}, SAP_SYSTEM_TYPE=${process.env.SAP_SYSTEM_TYPE || '(not set, default: onprem)'}`);
                             continue;
                         }
                     }
